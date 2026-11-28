@@ -63,6 +63,16 @@ describe("built-in file panels", () => {
     expect(resolution.associatedPanelId).toBeNull();
   });
 
+  it.each(["wav", "mp3", "ogg", "m4a", "flac"])(
+    "opens the audio extension %s in the player",
+    (extension) => {
+      expect(
+        candidateIds({ path: `ecoute/reply.${extension.toUpperCase()}`, kind: "binary" }),
+      ).toEqual(["builtin:audio"]);
+      expect(panelId({ path: `reply.${extension}`, kind: "text" })).toBe("builtin:source");
+    },
+  );
+
   it("has no Source for files that are not text", () => {
     expect(candidateIds({ path: "archive.zip", kind: "binary" })).toEqual([]);
   });

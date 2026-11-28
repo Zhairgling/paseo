@@ -1,5 +1,17 @@
 import type { FilePanelCandidate } from "./resolve";
 
+/** Audio files open in a player that starts on open, so a tapped link plays at once. */
+export const AUDIO_FILE_EXTENSIONS = [
+  "wav",
+  "mp3",
+  "ogg",
+  "oga",
+  "opus",
+  "m4a",
+  "aac",
+  "flac",
+] as const;
+
 const renderingPanels = [
   {
     id: "builtin:markdown",
@@ -18,6 +30,12 @@ const renderingPanels = [
     builtin: true,
     files: { extensions: ["png", "jpg", "jpeg", "gif", "webp", "svg"] },
     fileKind: "image",
+  },
+  {
+    id: "builtin:audio",
+    builtin: true,
+    files: { extensions: [...AUDIO_FILE_EXTENSIONS] },
+    fileKind: "binary",
   },
 ] as const satisfies readonly FilePanelCandidate[];
 
