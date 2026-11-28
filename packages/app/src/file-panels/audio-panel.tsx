@@ -1,7 +1,7 @@
 import { useFileUrl, type PluginFilePanelProps } from "@getpaseo/plugin/client";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { Pause, Play, RotateCcw } from "lucide-react-native";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
@@ -19,21 +19,20 @@ export function AudioFilePanel({ file }: PluginFilePanelProps) {
       </View>
     );
   }
-  return <AudioPlayerView uri={url.url} name={file.name} />;
+  // A new file, or a new version of it, gets a new player view: expo-audio swaps the player
+  // object but its status hook keeps the previous player's state, which stalled the next file.
+  return <AudioPlayerView key={url.url} uri={url.url} name={file.name} />;
 }
 
 function AudioPlayerView({ uri, name }: { uri: string; name: string }) {
   const { t } = useTranslation();
   const player = useAudioPlayer(uri);
   const status = useAudioPlayerStatus(player);
-  const autoplayed = useRef(false);
 
+  // play() before the source has loaded is queued by the player, so start at once.
   useEffect(() => {
-    if (status.isLoaded && !autoplayed.current) {
-      autoplayed.current = true;
-      player.play();
-    }
-  }, [player, status.isLoaded]);
+    player.play();
+  }, [player]);
 
   const duration = status.duration > 0 ? status.duration : 0;
   const ended = !status.playing && duration > 0 && status.currentTime >= duration - 0.05;
@@ -73,19 +72,13 @@ function AudioPlayerView({ uri, name }: { uri: string; name: string }) {
             variant="default"
             leftIcon={status.playing ? Pause : Play}
             onPress={toggle}
-            disabled={!status.isLoaded}
             testID="audio-file-toggle"
           >
             {status.playing
               ? t("panels.file.filePanels.audioPause")
               : t("panels.file.filePanels.audioPlay")}
           </Button>
-          <Button
-            variant="outline"
-            leftIcon={RotateCcw}
-            onPress={replay}
-            disabled={!status.isLoaded}
-          >
+          <Button variant="outline" leftIcon={RotateCcw} onPress={replay}>
             {t("panels.file.filePanels.audioReplay")}
           </Button>
         </View>

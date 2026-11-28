@@ -11,6 +11,7 @@ import {
   AttachmentThumbnail,
 } from "@/components/attachment-pill";
 import { MarkdownRenderer } from "@/components/markdown/renderer";
+import { InlineAudioPlayers } from "@/assistant-audio/inline-audio-player";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import {
   isRewindableMessage,
@@ -1332,6 +1333,9 @@ export const AssistantMessage = memo(function AssistantMessage({
         workspaceRoot={workspaceRoot}
         serverId={serverId}
       />
+      {phase === "complete" ? (
+        <InlineAudioPlayers text={message} workspaceRoot={workspaceRoot} client={client} />
+      ) : null}
       {fullMessageByteLength !== null ? (
         <Text
           testID="assistant-message-capped-notice"

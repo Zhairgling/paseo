@@ -1,4 +1,5 @@
 import { ChatFind, ChatFindExpansion } from "@/agent-stream/chat-find";
+import { audioPathKey, isAudioFilePath, requestAudioPlay } from "@/assistant-audio/audio-paths";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import React, {
   forwardRef,
@@ -440,6 +441,10 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     const isActive = useRetainedPanelActive();
     const openInlineFile = useStableEvent(
       (location: WorkspaceFileLocation, disposition: OpenFileDisposition) => {
+        // An audio file a reply mentions plays in that reply's inline player.
+        if (isAudioFilePath(location.path) && requestAudioPlay(audioPathKey(location.path))) {
+          return;
+        }
         if (onOpenWorkspaceFile) {
           onOpenWorkspaceFile({ location, disposition });
         } else if (context.workspaceId) {

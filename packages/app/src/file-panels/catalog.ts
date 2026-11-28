@@ -1,16 +1,5 @@
+import { AUDIO_FILE_EXTENSIONS } from "@/assistant-audio/audio-paths";
 import type { FilePanelCandidate } from "./resolve";
-
-/** Audio files open in a player that starts on open, so a tapped link plays at once. */
-export const AUDIO_FILE_EXTENSIONS = [
-  "wav",
-  "mp3",
-  "ogg",
-  "oga",
-  "opus",
-  "m4a",
-  "aac",
-  "flac",
-] as const;
 
 const renderingPanels = [
   {
