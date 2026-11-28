@@ -388,6 +388,9 @@ export class Lfm3VoiceClient {
       this.ws.close();
       this.ws = null;
     }
+    // Stop capture too: disconnecting mid push-to-talk otherwise left the mic open.
+    void this.audio?.stopCapture().catch(() => undefined);
+    this.audio?.clearQueue();
     this.audio?.stop();
     this.emit({ connectionState: "disconnected", isCapturing: false, isGenerating: false });
   }
