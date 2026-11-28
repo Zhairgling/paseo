@@ -2,6 +2,7 @@ import {
   AdaptiveWorkspaceChrome,
   type WorkspaceCompactHeaderTabs,
 } from "./adaptive-workspace-chrome";
+import { FORK_GIT_UI_ENABLED, isGitWorkspaceTab } from "@/homelab/fork-features";
 import { planTimelineTailFetch } from "@/timeline/timeline-sync-plan";
 import { useHostFeature } from "@/runtime/host-features";
 import {
@@ -799,6 +800,26 @@ interface WorkspaceHeaderFields {
   currentBranchName: string | null;
 }
 
+/** Layouts saved before the fork hid git keep their Changes and pull request tabs; close them. */
+function useCloseHiddenGitTabs(input: {
+  workspaceKey: string | null;
+  tabs: readonly WorkspaceTab[];
+  enabled: boolean;
+}): void {
+  const { workspaceKey, tabs, enabled } = input;
+  const gitTabIds = FORK_GIT_UI_ENABLED
+    ? ""
+    : tabs
+        .filter((tab) => isGitWorkspaceTab(tab.target))
+        .map((tab) => tab.tabId)
+        .join("\u0000");
+  useEffect(() => {
+    if (!enabled || !workspaceKey || !gitTabIds) return;
+    const closeTab = useWorkspaceLayoutStore.getState().closeTab;
+    for (const tabId of gitTabIds.split("\u0000")) closeTab(workspaceKey, tabId);
+  }, [enabled, gitTabIds, workspaceKey]);
+}
+
 function buildWorkspaceHeaderCheckoutState(input: {
   isCheckoutStatusLoading: boolean;
   isError: boolean;
@@ -813,8 +834,9 @@ function buildWorkspaceHeaderCheckoutState(input: {
   return {
     kind: "ready",
     checkout: {
-      isGit: input.data.isGit,
-      currentBranch: input.data.currentBranch,
+      // Every git surface of the workspace derives from this flag; the fork turns them off here.
+      isGit: FORK_GIT_UI_ENABLED && input.data.isGit,
+      currentBranch: FORK_GIT_UI_ENABLED ? input.data.currentBranch : null,
     },
   };
 }
@@ -1600,6 +1622,11 @@ function WorkspaceScreenContent({
     () => (workspaceLayout ? collectAllTabs(workspaceLayout.root) : EMPTY_UI_TABS),
     [workspaceLayout],
   );
+  useCloseHiddenGitTabs({
+    workspaceKey: persistenceKey,
+    tabs: uiTabs,
+    enabled: hasHydratedWorkspaceLayoutStore,
+  });
   useOpenAgentTabLabels({
     client,
     serverId: normalizedServerId,
