@@ -404,15 +404,20 @@ export class Lfm3VoiceClient {
     this.pendingAudioBytes = 0;
     const sr = this.pendingSampleRate;
     const buf = merged.buffer;
+    // Chain only the enqueue, not the playback: the engine has its own queue. Awaiting play()
+    // here left the engine idle between segments, so it released the audio session and
+    // re-requested focus for the next one, which is an audible gap on Android.
     this.playbackQueue = this.playbackQueue
       .then(async () => {
         const engine = this.ensureAudio();
         await engine.initialize();
-        await engine.play({
-          arrayBuffer: async () => buf,
-          size: buf.byteLength,
-          type: `audio/pcm;rate=${sr};bits=16`,
-        });
+        void engine
+          .play({
+            arrayBuffer: async () => buf,
+            size: buf.byteLength,
+            type: `audio/pcm;rate=${sr};bits=16`,
+          })
+          .catch(() => undefined);
         return;
       })
       .catch(() => undefined);
