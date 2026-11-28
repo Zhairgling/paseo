@@ -31,13 +31,28 @@ function classifyScreen(pathname: string): string {
   return pathname === "/" ? "home" : pathname.replace(/^\//, "");
 }
 
+// One id per physical device: with a bare `paseo-android`, the phone and the
+// tablet polled the same queue and whichever polled first stole the command.
+export function resolveAppControlDeviceId(): string {
+  const constants = (Platform.constants ?? {}) as { Model?: unknown; model?: unknown };
+  const rawModel = constants.Model ?? constants.model;
+  const model =
+    typeof rawModel === "string"
+      ? rawModel
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+      : "";
+  return model ? `paseo-${Platform.OS}-${model}` : `paseo-${Platform.OS}`;
+}
+
 export function HomelabAppControlHost(): null {
   const pathname = usePathname();
   const router = useRouter();
   const hosts = useHosts();
   const activeSelection = useActiveWorkspaceSelection();
   const target = useMemo(() => resolveHomelabDaemonTarget(hosts), [hosts]);
-  const deviceId = useMemo(() => `paseo-${Platform.OS}`, []);
+  const deviceId = useMemo(resolveAppControlDeviceId, []);
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
