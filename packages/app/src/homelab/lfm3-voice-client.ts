@@ -150,6 +150,10 @@ async function runSendTool(
   return { ok: true, delivered: true, res };
 }
 
+// Server generates ~5x faster than real time: buffer a whole short reply (<= 8 s of 24 kHz int16)
+// and play it as ONE segment so there are no gaps/clicks between play() calls.
+const MAX_BUFFERED_AUDIO_BYTES = 24_000 * 2 * 8;
+
 const KNOWN_LFM3_TOOLS = new Set([
   "list_sessions",
   "switch_session",
@@ -164,6 +168,7 @@ const KNOWN_LFM3_TOOLS = new Set([
   "read_markdown",
   "interrupt_session",
   "brainstorm_or_reply",
+  "point_on_screen",
 ]);
 
 async function runReadMarkdownTool(
@@ -177,6 +182,13 @@ async function runReadMarkdownTool(
     `/api/homelab/doc?path=${encodeURIComponent(docPath)}`,
   );
   return { ok: true, content: (doc.content ?? "").slice(0, 1800) };
+}
+
+function runPassiveTool(name: string, args: Record<string, unknown>): Record<string, unknown> {
+  if (name === "point_on_screen") {
+    return { ok: true, target: String(args.target ?? "").trim() };
+  }
+  return { ok: true, mode: "pure_s2s", topic: String(args.topic ?? "").trim() };
 }
 
 export async function executeLfm3PaseoTool(
@@ -227,11 +239,8 @@ export async function executeLfm3PaseoTool(
     case "interrupt_session":
       return executeAppControlCommand("speech.stop", {}, "assistant_local");
     case "brainstorm_or_reply":
-      return {
-        ok: true,
-        mode: "pure_s2s",
-        topic: String(args.topic ?? "").trim(),
-      };
+    case "point_on_screen":
+      return runPassiveTool(name, args);
     case "read_markdown":
       return runReadMarkdownTool(target, args);
     default:
@@ -325,6 +334,7 @@ export class Lfm3VoiceClient {
         system_prompt: formatActivePaseoContext(snap),
         tools_enabled: true,
         language_hint: "fr",
+        audio_chunk_ms: 240,
       }),
     );
   }
@@ -415,7 +425,7 @@ export class Lfm3VoiceClient {
     const bytes = new Uint8Array(base64ToArrayBuffer(b64));
     this.pendingAudioChunks.push(bytes);
     this.pendingAudioBytes += bytes.byteLength;
-    if (this.pendingAudioBytes >= 19_200) {
+    if (this.pendingAudioBytes >= MAX_BUFFERED_AUDIO_BYTES) {
       this.flushAudioBuffer();
     }
   }
