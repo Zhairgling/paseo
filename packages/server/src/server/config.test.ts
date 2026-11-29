@@ -20,6 +20,18 @@ describe("server config", () => {
     await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
   });
 
+  test("injects the Paseo MCP into agents unless the config turns it off", async () => {
+    const paseoHome = await mkdtemp(path.join(os.tmpdir(), "paseo-config-mcp-inject-"));
+    roots.push(paseoHome);
+    const persisted = loadPersistedConfig(paseoHome);
+    expect(resolveConfigFromPersisted(paseoHome, persisted, { env: {} }).mcpInjectIntoAgents).toBe(
+      true,
+    );
+    expect(resolveReloadableConfig(persisted, { env: {} }).mcpInjectIntoAgents).toBe(true);
+    const off = { ...persisted, daemon: { ...persisted.daemon, mcp: { injectIntoAgents: false } } };
+    expect(resolveReloadableConfig(off, { env: {} }).mcpInjectIntoAgents).toBe(false);
+  });
+
   test("resolves reloadable settings without resolving the startup password", async () => {
     const paseoHome = await mkdtemp(path.join(os.tmpdir(), "paseo-config-auth-reload-"));
     roots.push(paseoHome);

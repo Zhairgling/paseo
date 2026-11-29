@@ -4077,6 +4077,49 @@ test("createAgent closes and rejects a provider session that cannot honor MCP se
   }
 });
 
+test("resumeAgentFromPersistence injects paseo MCP server into the resumed launch config", async () => {
+  const workdir = mkdtempSync(join(tmpdir(), "agent-manager-test-"));
+  const storage = new AgentStorage(join(workdir, "agents"), logger);
+
+  class CaptureResumeClient extends TestAgentClient {
+    lastConfig: AgentSessionConfig | null = null;
+
+    override async resumeSession(
+      _handle: AgentPersistenceHandle,
+      config?: Partial<AgentSessionConfig>,
+    ): Promise<AgentSession> {
+      this.lastConfig = config as AgentSessionConfig;
+      return new McpCapableTestAgentSession({ provider: "codex", cwd: workdir, ...config });
+    }
+  }
+
+  const agentId = "00000000-0000-4000-8000-000000000109";
+  const client = new CaptureResumeClient();
+  const manager = new AgentManager({
+    clients: { codex: client },
+    registry: storage,
+    logger,
+    mcpBaseUrl: "http://127.0.0.1:6767/mcp/agents",
+  });
+
+  try {
+    await manager.resumeAgentFromPersistence(
+      { provider: "codex", sessionId: "persist-resumed-mcp", metadata: { cwd: workdir } },
+      { cwd: workdir },
+      agentId,
+    );
+
+    expect(client.lastConfig?.mcpServers).toEqual({
+      paseo: {
+        type: "http",
+        url: `http://127.0.0.1:6767/mcp/agents?callerAgentId=${agentId}`,
+      },
+    });
+  } finally {
+    rmSync(workdir, { recursive: true, force: true });
+  }
+});
+
 test("resumeAgentFromPersistence closes and rejects a session that cannot honor external MCP", async () => {
   const workdir = mkdtempSync(join(tmpdir(), "agent-manager-test-"));
   const storage = new AgentStorage(join(workdir, "agents"), logger);
