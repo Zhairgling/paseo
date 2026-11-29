@@ -168,6 +168,7 @@ const KNOWN_LFM3_TOOLS = new Set([
   "draft",
   "send",
   "send_message",
+  "submit_draft",
   "read_aloud",
   "stop_speech",
   "read_markdown",
@@ -238,6 +239,9 @@ export async function executeLfm3PaseoTool(
     case "send":
     case "send_message":
       return runSendTool(target, args);
+    case "submit_draft":
+      // Sends what is already in the composer, as dictated earlier with draft.
+      return executeAppControlCommand("composer.submit", {}, "assistant_local");
     case "read_aloud":
       return executeAppControlCommand("speech.read_aloud", {}, "assistant_local");
     case "stop_speech":

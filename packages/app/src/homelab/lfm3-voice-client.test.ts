@@ -32,6 +32,22 @@ describe("lfm3-voice-client tool bridge", () => {
     spy.mockRestore();
   });
 
+  it("sends the composer as is for submit_draft", async () => {
+    const spy = vi
+      .spyOn(appControl, "executeAppControlCommand")
+      .mockResolvedValue({ ok: true, submitted: true });
+
+    const res = await executeLfm3PaseoTool(
+      { baseUrl: "http://localhost:6767", headers: {} },
+      "submit_draft",
+      {},
+    );
+
+    expect(spy).toHaveBeenCalledWith("composer.submit", {}, "assistant_local");
+    expect(res.ok).toBe(true);
+    spy.mockRestore();
+  });
+
   it("routes switch_session through App Control navigation", async () => {
     const spy = vi
       .spyOn(appControl, "executeAppControlCommand")
