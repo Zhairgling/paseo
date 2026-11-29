@@ -32,6 +32,10 @@ export interface Lfm3VoiceState {
   wsUrl: string;
   modelLabel: string;
   isCapturing: boolean;
+  /** Hands-free: the microphone streams continuously and the server finds what was said. */
+  handsFree: boolean;
+  /** Hands-free: the server hears the user talking right now. */
+  userSpeaking: boolean;
   isGenerating: boolean;
   streamingText: string;
   lastError: string;
@@ -265,11 +269,15 @@ export class Lfm3VoiceClient {
   /** Ordered writes of streamed chunks; a cancel bumps the generation so queued ones are dropped. */
   private streamChain: Promise<void> = Promise.resolve();
   private streamGeneration = 0;
+  /** Between speech_started and speech_stopped, audio still arriving belongs to a cut reply. */
+  private dropAudio = false;
   private state: Lfm3VoiceState = {
     connectionState: "disconnected",
     wsUrl: DEFAULT_LFM3_WS_URL,
     modelLabel: "",
     isCapturing: false,
+    handsFree: false,
+    userSpeaking: false,
     isGenerating: false,
     streamingText: "",
     lastError: "",
@@ -343,6 +351,7 @@ export class Lfm3VoiceClient {
         language_hint: "fr",
         audio_chunk_ms: streams ? 160 : 240,
         ...(streams ? { audio_out_rate: 16_000 } : {}),
+        vad: this.state.handsFree,
       }),
     );
   }
@@ -356,6 +365,8 @@ export class Lfm3VoiceClient {
 
     socket.addEventListener("open", () => {
       this.pushSessionConfig();
+      // Hands-free by default: talking is enough, and talking over a reply cuts it.
+      void this.setHandsFree(true);
       this.unsubContext = subscribeAppUiSnapshot(() => {
         const snap = getAppUiSnapshot();
         const key = `${snap.screen}:${snap.activeAgentId ?? ""}`;
@@ -401,7 +412,13 @@ export class Lfm3VoiceClient {
     void this.audio?.stopCapture().catch(() => undefined);
     this.audio?.clearQueue();
     this.audio?.stop();
-    this.emit({ connectionState: "disconnected", isCapturing: false, isGenerating: false });
+    this.emit({
+      connectionState: "disconnected",
+      isCapturing: false,
+      isGenerating: false,
+      handsFree: false,
+      userSpeaking: false,
+    });
   }
 
   private flushAudioBuffer(): void {
@@ -437,7 +454,7 @@ export class Lfm3VoiceClient {
 
   private playAudioDelta(msg: Record<string, unknown>): void {
     const b64 = typeof msg.pcm_24k_base64 === "string" ? msg.pcm_24k_base64 : "";
-    if (!b64) return;
+    if (!b64 || this.dropAudio) return;
     this.pendingSampleRate = typeof msg.sample_rate === "number" ? msg.sample_rate : 24_000;
     const bytes = new Uint8Array(base64ToArrayBuffer(b64));
     const engine = this.ensureAudio();
@@ -497,6 +514,21 @@ export class Lfm3VoiceClient {
         return;
       case "response.audio.delta":
         this.playAudioDelta(msg);
+        return;
+      case "input.speech_started":
+        // The user talks: whatever plays or is still on its way belongs to the previous reply.
+        this.dropAudio = true;
+        this.stopPlayback();
+        this.emit({ userSpeaking: true, isGenerating: false, streamingText: "" });
+        return;
+      case "input.speech_stopped":
+        this.dropAudio = false;
+        if (msg.accepted === true) {
+          this.turnStartMs = Date.now();
+          this.lastUtterance = "(audio_vad)";
+          trackUsageEvent("lfm3.vad_utterance", { source: "assistant_local" });
+        }
+        this.emit({ userSpeaking: false, isGenerating: msg.accepted === true });
         return;
       case "response.tool_call":
         await this.handleToolCallMessage(msg);
@@ -572,10 +604,42 @@ export class Lfm3VoiceClient {
     this.ws.send(JSON.stringify({ type: "input.text", text: clean }));
   }
 
-  cancelResponse(): void {
+  private stopPlayback(): void {
     this.streamGeneration += 1;
+    this.pendingAudioChunks = [];
+    this.pendingAudioBytes = 0;
     this.audio?.clearQueue();
     this.audio?.stop();
+  }
+
+  /** Opens or closes the continuous microphone; the server detects speech while it is open. */
+  async setHandsFree(on: boolean): Promise<void> {
+    if (on && (!this.ws || this.ws.readyState !== WebSocket.OPEN)) return;
+    this.emit({ handsFree: on, userSpeaking: false, lastError: "" });
+    this.pushSessionConfig();
+    const engine = this.ensureAudio();
+    if (!on) {
+      await engine.stopCapture().catch(() => undefined);
+      this.emit({ isCapturing: false });
+      return;
+    }
+    try {
+      await engine.initialize();
+      await engine.startCapture();
+      this.emit({ isCapturing: true });
+      trackUsageEvent("lfm3.hands_free_start", { source: "assistant_local" });
+    } catch (err) {
+      this.emit({
+        handsFree: false,
+        isCapturing: false,
+        lastError: err instanceof Error ? err.message : "Micro indisponible",
+      });
+      this.pushSessionConfig();
+    }
+  }
+
+  cancelResponse(): void {
+    this.stopPlayback();
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify({ type: "response.cancel" }));
     }

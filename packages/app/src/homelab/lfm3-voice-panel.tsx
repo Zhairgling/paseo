@@ -51,13 +51,9 @@ export function Lfm3VoicePanel({ target }: { target: DaemonHttpTarget }): ReactE
     client.connect(wsUrlInput);
   }, [client, state.connectionState, wsUrlInput]);
 
-  const handleTogglePtt = useCallback(() => {
-    if (state.isCapturing) {
-      void client.commitPushToTalk();
-      return;
-    }
-    void client.startPushToTalk();
-  }, [client, state.isCapturing]);
+  const handleToggleHandsFree = useCallback(() => {
+    void client.setHandsFree(!state.handsFree);
+  }, [client, state.handsFree]);
 
   const handleSendText = useCallback(() => {
     if (!textInput.trim()) return;
@@ -98,11 +94,12 @@ export function Lfm3VoicePanel({ target }: { target: DaemonHttpTarget }): ReactE
         </Button>
         <Button
           size="sm"
-          variant={state.isCapturing ? "destructive" : "default"}
-          leftIcon={state.isCapturing ? MicOff : Mic}
-          onPress={handleTogglePtt}
+          variant={state.handsFree ? "default" : "outline"}
+          leftIcon={state.handsFree ? Mic : MicOff}
+          onPress={handleToggleHandsFree}
+          disabled={!isConnected}
         >
-          {state.isCapturing ? "Envoyer audio" : "Parler (PTT)"}
+          {state.handsFree ? "Micro ouvert" : "Micro coupé"}
         </Button>
         {state.isGenerating ? (
           <Button size="sm" variant="ghost" leftIcon={Square} onPress={handleCancel}>
@@ -123,6 +120,14 @@ export function Lfm3VoicePanel({ target }: { target: DaemonHttpTarget }): ReactE
           Envoyer
         </Button>
       </View>
+
+      {state.handsFree ? (
+        <Text style={styles.meta}>
+          {state.userSpeaking
+            ? "Je t'écoute…"
+            : "Parle quand tu veux ; parle par-dessus une réponse pour la couper."}
+        </Text>
+      ) : null}
 
       {state.streamingText ? <Text style={styles.streamBox}>{state.streamingText}</Text> : null}
 
