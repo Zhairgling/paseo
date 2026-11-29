@@ -273,10 +273,10 @@ function resolveById(
 }
 
 function hintCandidates(candidates: VoiceSessionCandidate[]): VoiceSessionCandidate[] {
-  return candidates
-    .filter((c) => !c.isSubagent)
+  return [...candidates]
     .sort((a, b) => {
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      if (Boolean(a.isSubagent) !== Boolean(b.isSubagent)) return a.isSubagent ? 1 : -1;
       const ar = a.status === "running" ? 0 : 1;
       const br = b.status === "running" ? 0 : 1;
       return ar - br;
@@ -313,13 +313,18 @@ export function resolveVoiceSession(
     return { kind: "none", candidates: hintCandidates(candidates) };
   }
 
+  // Sessions started by another agent (`paseo run` from a session: the 28/11 "reprise" ones) carry
+  // a parentAgentId but are full sessions Julien talks to: they stay matchable by name.
   const scored = candidates
-    .filter((c) => !c.isSubagent)
     .map((c) => scoreCandidate(nameTokens, c))
     .filter((s) => s.score > 0)
     .sort(byRank);
 
-  const full = scored.filter((s) => s.coverage === 1);
+  const fullAll = scored.filter((s) => s.coverage === 1);
+  // Same name on a top-level session and on a child: the top-level one wins.
+  const full = fullAll.some((s) => !s.candidate.isSubagent)
+    ? fullAll.filter((s) => !s.candidate.isSubagent)
+    : fullAll;
   if (full.length === 1) return { kind: "match", session: full[0].candidate, via: "name" };
   if (full.length > 1) {
     const [first, second] = full;

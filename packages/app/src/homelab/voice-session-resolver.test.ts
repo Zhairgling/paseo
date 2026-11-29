@@ -120,7 +120,16 @@ describe("resolveVoiceSession", () => {
     expect(resolveVoiceSession("cette session", SESSIONS).kind).toBe("none");
   });
 
-  it("skips subagents by name but still opens them by id", () => {
+  it("finds a session started by another agent by name (the 28/11 reprise sessions)", () => {
+    const onlyChild = [
+      session("echo-1", "echo ui", "/e"),
+      session("5a869a21", "Montre Core 5 (reprise 53653ab4)", "/g", { isSubagent: true }),
+    ];
+    const r = resolveVoiceSession("montre", onlyChild);
+    expect(r.kind === "match" && r.session.id).toBe("5a869a21");
+  });
+
+  it("prefers a top-level session over a child of the same name, and opens children by id", () => {
     const withSub = [
       session("parent-1", "Montre", "/m"),
       session("child-29", "Montre", "/m", { isSubagent: true }),

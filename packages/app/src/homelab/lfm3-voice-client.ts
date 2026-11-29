@@ -86,8 +86,8 @@ async function runListSessionsTool(
 ): Promise<Record<string, unknown>> {
   const statusFilter = typeof args.status === "string" ? args.status.toLowerCase() : "all";
   // The app's own directory covers every folder; /api/homelab/team only one (miBand8 by default).
-  const known = listVoiceSessionCandidates().filter(
-    (c) => !c.isSubagent && matchesStatusFilter(c.status, statusFilter),
+  const known = listVoiceSessionCandidates().filter((c) =>
+    matchesStatusFilter(c.status, statusFilter),
   );
   if (known.length > 0) {
     known.sort((a, b) => {
