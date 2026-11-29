@@ -53,6 +53,17 @@ export interface Lfm3VoiceState {
   toolLogs: Lfm3ToolLogEntry[];
 }
 
+function contextKey(snap: ReturnType<typeof getAppUiSnapshot>): string {
+  const last = snap.lastAssistantMessage;
+  return [
+    snap.screen,
+    snap.activeAgentId ?? "",
+    last ? `${last.id}:${last.fullLength}` : "",
+    snap.recentMessages.length,
+    snap.composerDraft.length,
+  ].join("|");
+}
+
 function uint8ToBase64(bytes: Uint8Array): string {
   let binary = "";
   const chunkSize = 0x8000;
@@ -441,7 +452,7 @@ export class Lfm3VoiceClient {
   private pushSessionConfig(): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const snap = getAppUiSnapshot();
-    this.lastAgentKey = `${snap.screen}:${snap.activeAgentId ?? ""}`;
+    this.lastAgentKey = contextKey(snap);
     // A streaming engine plays each chunk as it arrives at its native 16 kHz: the server sends
     // that rate band-limited and in small chunks. Otherwise replies are buffered (see below).
     const streams = Boolean(this.ensureAudio().streamPcm16);
@@ -471,8 +482,8 @@ export class Lfm3VoiceClient {
       void this.setHandsFree(true);
       this.unsubContext = subscribeAppUiSnapshot(() => {
         const snap = getAppUiSnapshot();
-        const key = `${snap.screen}:${snap.activeAgentId ?? ""}`;
-        if (key !== this.lastAgentKey) {
+        // Messages load after the session opens: resend when what the model would read changes.
+        if (contextKey(snap) !== this.lastAgentKey) {
           this.pushSessionConfig();
         }
       });

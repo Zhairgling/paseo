@@ -395,7 +395,11 @@ function runSpeechCommand(command: string, args: Record<string, unknown>): Recor
 }
 
 export function formatActivePaseoContext(snap: AppUiSnapshot = getAppUiSnapshot()): string {
-  const header = `[CONTEXTE ACTIF PASEO]\nscreen=${snap.screen} | agentId=${snap.activeAgentId ?? "none"} | title=${snap.activeSessionTitle ?? "none"} | workspace=${snap.activeWorkspaceId ?? "none"} | scroll=${snap.scrollPosition} | hasImage=${snap.visibleMedia.hasImage} (${snap.visibleMedia.imageLabel ?? "none"})`;
+  // Same shape as the LoRA training contexts (lfm3-audio-rust-poc training/DATA_SPEC.md): short
+  // screen name and id, no workspace id; the model read the raw route and ids aloud (29/11).
+  const screen = snap.activeAgentId && snap.screen.includes("workspace/") ? "agent" : snap.screen;
+  const agentId = snap.activeAgentId ? snap.activeAgentId.slice(0, 7) : "none";
+  const header = `[CONTEXTE ACTIF PASEO]\nscreen=${screen} | agentId=${agentId} | title=${snap.activeSessionTitle ?? "none"} | scroll=${snap.scrollPosition} | hasImage=${snap.visibleMedia.hasImage} (${snap.visibleMedia.imageLabel ?? "none"})`;
   let msgs = "(aucun message récent)";
   if (snap.recentMessages.length > 0) {
     msgs = snap.recentMessages.map((m) => `${m.role}: ${m.text}`).join("\n");
