@@ -33,14 +33,28 @@ export function listVoiceSessionCandidates(): VoiceSessionCandidate[] {
   return out;
 }
 
+const DIRECTORY_DEMAND_HOLD_MS = 60_000;
+
+/**
+ * The session directory only syncs while something demands it (sidebar, session list): a bare
+ * refreshDirectories() is a no-op without demand (29/11 on the phone, from the Team screen only
+ * 2 of 7 sessions were known). Take a demand, refresh, and keep it a minute for follow-ups.
+ */
+async function reloadAllDirectories(): Promise<void> {
+  const runtime = getHostRuntimeStore();
+  await Promise.all(
+    runtime.getHosts().map(async (host) => {
+      const release = runtime.acquireDirectoryDemand(host.serverId);
+      setTimeout(release, DIRECTORY_DEMAND_HOLD_MS);
+      await runtime.refreshDirectories(host.serverId).catch(() => null);
+    }),
+  );
+}
+
 async function loadVoiceSessionCandidates(): Promise<VoiceSessionCandidate[]> {
   const known = listVoiceSessionCandidates();
   if (known.length > 0) return known;
-  // The directory loads on demand (sidebar, session list): fetch it once if nothing asked yet.
-  const runtime = getHostRuntimeStore();
-  await Promise.all(
-    runtime.getHosts().map((host) => runtime.refreshDirectories(host.serverId).catch(() => null)),
-  );
+  await reloadAllDirectories();
   return listVoiceSessionCandidates();
 }
 
@@ -51,10 +65,7 @@ export async function resolveSpokenSession(query: string): Promise<VoiceSessionR
   if (first.kind !== "none") return first;
   // The store may hold only the sessions of the screens opened so far (29/11 on the phone:
   // « montre » not found while only « echo ui » was loaded): reload every directory and retry.
-  const runtime = getHostRuntimeStore();
-  await Promise.all(
-    runtime.getHosts().map((host) => runtime.refreshDirectories(host.serverId).catch(() => null)),
-  );
+  await reloadAllDirectories();
   return resolveVoiceSession(query, listVoiceSessionCandidates(), context);
 }
 
