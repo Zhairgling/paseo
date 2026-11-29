@@ -18,7 +18,8 @@ Fork homelab de Paseo pour Julien. Lis aussi `CLAUDE.md` (règles du dépôt) et
 
 - Pas de git dans le fork. Le panneau de droite sert aux fichiers et MD.
 - Pour lui faire écouter un son : fichier dans le workspace, chemin cité dans la réponse (pas de téléchargement).
-- Modes par fournisseur équivalents (Claude démarre en « Auto »). Proposition en attente : défaut Antigravity = mode natif agy `auto` au lieu de « Full access » (synthétique, `autoAcceptMode.default: true` dans `plugins/antigravity-provider/server/provider.ts`). Le SDK ACP n'a pas d'option « mode natif par défaut » ni de réglage par fournisseur dans `~/.paseo/config.json` : à ajouter si Julien valide.
+- Antigravity reste en « Full access » par défaut (décidé par Julien le 29/11) : ne pas changer `autoAcceptMode.default`.
+- Redémarrage du daemon 6767 : attendre, sauf urgence. `agents.resumeOnStartup` (config daemon, défaut false, non réglé) relancerait les sessions toutes seules : à proposer à Julien avant le prochain redémarrage.
 
 **Reste à faire**
 
