@@ -3,6 +3,7 @@ import {
   type WorkspaceCompactHeaderTabs,
 } from "./adaptive-workspace-chrome";
 import { FORK_GIT_UI_ENABLED, isGitWorkspaceTab } from "@/homelab/fork-features";
+import { useReportDisplayedAgent } from "@/homelab/use-report-displayed-agent";
 import { planTimelineTailFetch } from "@/timeline/timeline-sync-plan";
 import { useHostFeature } from "@/runtime/host-features";
 import {
@@ -3286,6 +3287,11 @@ function WorkspaceScreenContent({
   });
 
   const activeTabDescriptor = useMemo(() => activeTab?.descriptor ?? null, [activeTab]);
+  useReportDisplayedAgent({
+    isFocused: isRouteFocused,
+    serverId: normalizedServerId,
+    agentId: resolveActiveHeaderAgentId(activeTabDescriptor),
+  });
   const activeFileFields = getWorkspaceFileLocationFields(activeTabDescriptor);
   const activeFilePath = activeFileFields.path;
   const activeFileLineStart = activeFileFields.lineStart;

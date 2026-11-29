@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { AppState, Platform } from "react-native";
 import { useHosts } from "@/runtime/host-runtime";
 import { useActiveWorkspaceSelection } from "@/stores/navigation-active-workspace-store";
+import { navigateToAgent } from "@/utils/navigate-to-agent";
 import { homelabFetchJson, resolveHomelabDaemonTarget } from "./api";
 import {
   executeAppControlCommand,
@@ -74,6 +75,9 @@ export function HomelabAppControlHost(): null {
     return registerNavigationController({
       navigateToPath: (nextPath) => {
         router.push(nextPath as never);
+      },
+      openAgent: ({ serverId, agentId }) => {
+        navigateToAgent({ serverId, agentId, asTab: true });
       },
     });
   }, [router]);

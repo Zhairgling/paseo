@@ -25,6 +25,11 @@ function getActiveSpeakingId(): string | null {
   return activeSpeakingId;
 }
 
+/** True while a message is being read aloud with the device voice. */
+export function isReadAloudActive(): boolean {
+  return activeSpeakingId !== null;
+}
+
 const CODE_EXTENSION_REGEX =
   /\.(?:tsx?|jsx?|mjs|cjs|kts?|java|py|rs|go|rb|php|css|scss|html|json|yaml|yml|toml|md|mdx|sh|bash|zsh|gradle|xml|sql|lock|txt)\b/gi;
 

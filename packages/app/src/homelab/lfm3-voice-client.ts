@@ -8,6 +8,14 @@ import {
   subscribeAppUiSnapshot,
 } from "./app-control-bridge";
 import { toSpokenMessage } from "./spoken-text";
+import {
+  getDisplayedVoiceSession,
+  interruptVoiceSession,
+  listVoiceSessionCandidates,
+  resolveSpokenSession,
+  sendToVoiceSession,
+} from "./voice-session-directory";
+import { describeUnresolved, summarizeVoiceSession } from "./voice-session-resolver";
 import { trackUsageEvent } from "./usage-stats";
 
 export const DEFAULT_LFM3_WS_URL = "ws://100.67.68.24:18765";
@@ -65,18 +73,35 @@ function base64ToArrayBuffer(b64: string): ArrayBuffer {
   return bytes.buffer;
 }
 
+function matchesStatusFilter(status: string, filter: string): boolean {
+  const running = status.toLowerCase() === "running";
+  if (filter === "active" || filter === "running") return running;
+  if (filter === "idle") return !running;
+  return true;
+}
+
 async function runListSessionsTool(
   target: DaemonHttpTarget,
   args: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  const team = await homelabFetchJson<HomelabTeamView>(target, "/api/homelab/team");
   const statusFilter = typeof args.status === "string" ? args.status.toLowerCase() : "all";
-  const agents = (team.agents ?? []).filter((a) => {
-    const running = a.status.toLowerCase() === "running";
-    if (statusFilter === "active" || statusFilter === "running") return running;
-    if (statusFilter === "idle") return !running;
-    return true;
-  });
+  // The app's own directory covers every folder; /api/homelab/team only one (miBand8 by default).
+  const known = listVoiceSessionCandidates().filter(
+    (c) => !c.isSubagent && matchesStatusFilter(c.status, statusFilter),
+  );
+  if (known.length > 0) {
+    known.sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      return (a.status === "running" ? 0 : 1) - (b.status === "running" ? 0 : 1);
+    });
+    return {
+      ok: true,
+      count: known.length,
+      sessions: known.slice(0, 8).map(summarizeVoiceSession),
+    };
+  }
+  const team = await homelabFetchJson<HomelabTeamView>(target, "/api/homelab/team");
+  const agents = (team.agents ?? []).filter((a) => matchesStatusFilter(a.status, statusFilter));
   return {
     ok: true,
     count: agents.length,
@@ -110,38 +135,31 @@ async function runSummarizeSessionTool(
     : { ok: false, error: `Session ${sessionId} introuvable` };
 }
 
-async function runSwitchSessionTool(
-  target: DaemonHttpTarget,
-  args: Record<string, unknown>,
-): Promise<Record<string, unknown>> {
-  const query = String(args.session ?? args.session_id ?? "").trim();
-  if (!query) return { ok: false, error: "session manquant" };
-  let resolvedId = query;
-  try {
-    const team = await homelabFetchJson<HomelabTeamView>(target, "/api/homelab/team");
-    const lower = query.toLowerCase();
-    const match = (team.agents ?? []).find(
-      (a) => a.id === query || a.id.startsWith(query) || a.title.toLowerCase().includes(lower),
-    );
-    if (match) resolvedId = match.id;
-  } catch {
-    // Fallback to direct ID navigation
-  }
-  return executeAppControlCommand(
-    "navigate",
-    { screen: "sessions", agentId: resolvedId },
-    "assistant_local",
-  );
+function spokenSessionQuery(args: Record<string, unknown>): string {
+  return String(args.session ?? args.session_id ?? "").trim();
 }
 
-async function runSendTool(
-  target: DaemonHttpTarget,
+async function runSwitchSessionTool(
   args: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
+  const query = spokenSessionQuery(args);
+  if (!query) return { ok: false, error: "session manquant" };
+  const resolution = await resolveSpokenSession(query);
+  if (resolution.kind !== "match") return describeUnresolved(query, resolution);
+  const { session } = resolution;
+  const res = await executeAppControlCommand(
+    "navigate",
+    { agentId: session.id, serverId: session.serverId },
+    "assistant_local",
+  );
+  return { ...res, session: summarizeVoiceSession(session) };
+}
+
+async function runSendTool(args: Record<string, unknown>): Promise<Record<string, unknown>> {
   const message = String(args.text ?? args.message ?? "").trim();
-  const sessionId = String(args.session ?? args.session_id ?? "").trim();
+  const query = spokenSessionQuery(args);
   if (!message) return { ok: false, error: "message vide" };
-  if (!sessionId) {
+  if (!query) {
     await executeAppControlCommand(
       "composer.set_text",
       { text: message, mode: "replace" },
@@ -149,11 +167,43 @@ async function runSendTool(
     );
     return executeAppControlCommand("composer.submit", {}, "assistant_local");
   }
-  const res = await homelabFetchJson<Record<string, unknown>>(target, "/api/homelab/send", {
-    method: "POST",
-    body: { agentId: sessionId, prompt: message },
-  });
-  return { ok: true, delivered: true, res };
+  // One agent or nothing: /api/homelab/send used to broadcast to every running agent.
+  const resolution = await resolveSpokenSession(query);
+  if (resolution.kind !== "match") return describeUnresolved(query, resolution);
+  await sendToVoiceSession(resolution.session, message);
+  return { ok: true, delivered: true, session: summarizeVoiceSession(resolution.session) };
+}
+
+export interface Lfm3ToolContext {
+  /** The assistant was talking (its reply or a read-aloud) when the user spoke. */
+  assistantSpeaking?: boolean;
+}
+
+/**
+ * interrupt_session: "Interrompre un agent en cours ou couper la lecture vocale".
+ * A named session (or "l'agent", "cette session") is interrupted for real. Without one, a
+ * talking assistant is silenced; otherwise the displayed agent is stopped if it is running.
+ */
+async function runInterruptTool(
+  args: Record<string, unknown>,
+  context: Lfm3ToolContext,
+): Promise<Record<string, unknown>> {
+  const query = spokenSessionQuery(args);
+  const speech = await executeAppControlCommand("speech.stop", {}, "assistant_local");
+  const wasSpeaking = context.assistantSpeaking === true || speech.wasSpeaking === true;
+  if (!query) {
+    if (wasSpeaking) return { ok: true, stopped: "speech" };
+    const displayed = getDisplayedVoiceSession();
+    if (!displayed || displayed.status !== "running") {
+      return { ok: true, stopped: "speech", note: "Aucun agent en cours sur cet écran" };
+    }
+    await interruptVoiceSession(displayed);
+    return { ok: true, stopped: "agent", session: summarizeVoiceSession(displayed) };
+  }
+  const resolution = await resolveSpokenSession(query);
+  if (resolution.kind !== "match") return describeUnresolved(query, resolution);
+  await interruptVoiceSession(resolution.session);
+  return { ok: true, stopped: "agent", session: summarizeVoiceSession(resolution.session) };
 }
 
 // Engines without streamPcm16 (web) play whole sources: the server generates ~5x faster than real
@@ -179,17 +229,37 @@ const KNOWN_LFM3_TOOLS = new Set([
   "point_on_screen",
 ]);
 
+/** The daemon reads `file` inside `cwd` only; a bare path is split or anchored on the session. */
+export function splitMarkdownPath(
+  args: Record<string, unknown>,
+  sessionCwd: string | null,
+): { cwd: string; file: string } | null {
+  const rawPath = String(args.path ?? args.file ?? "").trim();
+  if (!rawPath) return null;
+  const explicitCwd = String(args.cwd ?? "").trim();
+  if (explicitCwd) return { cwd: explicitCwd, file: rawPath };
+  if (rawPath.startsWith("/") || rawPath.startsWith("~/")) {
+    const cut = rawPath.lastIndexOf("/");
+    return { cwd: rawPath.slice(0, cut) || "/", file: rawPath.slice(cut + 1) };
+  }
+  return sessionCwd ? { cwd: sessionCwd, file: rawPath } : null;
+}
+
 async function runReadMarkdownTool(
   target: DaemonHttpTarget,
   args: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  const docPath = String(args.path ?? "").trim();
-  if (!docPath) return { ok: false, error: "path manquant" };
-  const doc = await homelabFetchJson<{ ok: boolean; content?: string }>(
+  if (!String(args.path ?? args.file ?? "").trim()) return { ok: false, error: "path manquant" };
+  const location = splitMarkdownPath(args, getDisplayedVoiceSession()?.cwd ?? null);
+  if (!location) {
+    return { ok: false, error: "Chemin relatif sans session affichée : donne le chemin complet" };
+  }
+  const query = `cwd=${encodeURIComponent(location.cwd)}&file=${encodeURIComponent(location.file)}`;
+  const doc = await homelabFetchJson<{ file?: string; content?: string }>(
     target,
-    `/api/homelab/doc?path=${encodeURIComponent(docPath)}`,
+    `/api/homelab/doc?${query}`,
   );
-  return { ok: true, content: (doc.content ?? "").slice(0, 1800) };
+  return { ok: true, file: doc.file ?? location.file, content: (doc.content ?? "").slice(0, 1800) };
 }
 
 // LFM3 reads the message itself, in its own voice: the tool only hands it the text.
@@ -206,11 +276,40 @@ function runPassiveTool(name: string, args: Record<string, unknown>): Record<str
   return { ok: true, mode: "pure_s2s", topic: String(args.topic ?? "").trim() };
 }
 
+/** Tools that map one-to-one on an App Control command of the screen. */
+function runScreenTool(
+  name: string,
+  args: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  switch (name) {
+    case "scroll":
+      return executeAppControlCommand(
+        "scroll",
+        { direction: String(args.direction ?? "down") },
+        "assistant_local",
+      );
+    case "show_image":
+      return executeAppControlCommand("show_image", {}, "assistant_local");
+    case "draft":
+      return executeAppControlCommand(
+        "composer.set_text",
+        { text: String(args.text ?? ""), mode: "replace" },
+        "assistant_local",
+      );
+    case "submit_draft":
+      // Sends what is already in the composer, as dictated earlier with draft.
+      return executeAppControlCommand("composer.submit", {}, "assistant_local");
+    default:
+      return executeAppControlCommand("speech.stop", {}, "assistant_local");
+  }
+}
+
 export async function executeLfm3PaseoTool(
   target: DaemonHttpTarget,
   name: string,
   args: Record<string, unknown>,
   utterance = "",
+  context: Lfm3ToolContext = {},
 ): Promise<Record<string, unknown>> {
   if (!KNOWN_LFM3_TOOLS.has(name)) {
     trackUsageEvent("lfm3.tool_parse_fail", {
@@ -228,34 +327,22 @@ export async function executeLfm3PaseoTool(
     case "list_sessions":
       return runListSessionsTool(target, args);
     case "switch_session":
-      return runSwitchSessionTool(target, args);
+      return runSwitchSessionTool(args);
     case "summarize_session":
       return runSummarizeSessionTool(target, args);
     case "scroll":
-      return executeAppControlCommand(
-        "scroll",
-        { direction: String(args.direction ?? "down") },
-        "assistant_local",
-      );
     case "show_image":
-      return executeAppControlCommand("show_image", {}, "assistant_local");
     case "draft":
-      return executeAppControlCommand(
-        "composer.set_text",
-        { text: String(args.text ?? ""), mode: "replace" },
-        "assistant_local",
-      );
+    case "submit_draft":
+    case "stop_speech":
+      return runScreenTool(name, args);
     case "send":
     case "send_message":
-      return runSendTool(target, args);
-    case "submit_draft":
-      // Sends what is already in the composer, as dictated earlier with draft.
-      return executeAppControlCommand("composer.submit", {}, "assistant_local");
+      return runSendTool(args);
     case "read_aloud":
       return runReadAloudTool();
-    case "stop_speech":
     case "interrupt_session":
-      return executeAppControlCommand("speech.stop", {}, "assistant_local");
+      return runInterruptTool(args, context);
     case "brainstorm_or_reply":
     case "point_on_screen":
       return runPassiveTool(name, args);
@@ -284,6 +371,8 @@ export class Lfm3VoiceClient {
   private streamGeneration = 0;
   /** Between speech_started and speech_stopped, audio still arriving belongs to a cut reply. */
   private dropAudio = false;
+  /** The user spoke over the assistant: an "arrête" in this turn means "tais-toi". */
+  private spokeOverAssistant = false;
   private state: Lfm3VoiceState = {
     connectionState: "disconnected",
     wsUrl: DEFAULT_LFM3_WS_URL,
@@ -492,12 +581,13 @@ export class Lfm3VoiceClient {
     const id = String(msg.id ?? "tc-0");
     const name = String(msg.name ?? "");
     const args = (msg.arguments ?? {}) as Record<string, unknown>;
-    const output = await executeLfm3PaseoTool(this.target, name, args, this.lastUtterance).catch(
-      (err: unknown) => ({
-        ok: false,
-        error: err instanceof Error ? err.message : "Erreur exécution outil",
-      }),
-    );
+    const output = await executeLfm3PaseoTool(this.target, name, args, this.lastUtterance, {
+      // Not isPlaying() now: this reply's own preamble may already be playing.
+      assistantSpeaking: this.spokeOverAssistant,
+    }).catch((err: unknown) => ({
+      ok: false,
+      error: err instanceof Error ? err.message : "Erreur exécution outil",
+    }));
     this.emit({
       toolLogs: [
         { id, name, arguments: args, output, ts: Date.now() },
@@ -531,6 +621,7 @@ export class Lfm3VoiceClient {
       case "input.speech_started":
         // The user talks: whatever plays or is still on its way belongs to the previous reply.
         this.dropAudio = true;
+        this.spokeOverAssistant = Boolean(this.audio?.isPlaying());
         this.stopPlayback();
         this.emit({ userSpeaking: true, isGenerating: false, streamingText: "" });
         return;
@@ -548,6 +639,7 @@ export class Lfm3VoiceClient {
         return;
       case "response.done": {
         this.flushAudioBuffer();
+        this.spokeOverAssistant = false;
         const wsRttMs = this.turnStartMs > 0 ? Date.now() - this.turnStartMs : 0;
         const ttftMs = Number(msg.ttft_ms ?? 0);
         const ttfaMs = Number(msg.ttfa_ms ?? 0);

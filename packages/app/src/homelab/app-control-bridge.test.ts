@@ -4,6 +4,7 @@ import {
   getAppUiSnapshot,
   registerActiveComposerController,
   registerNavigationController,
+  updateAppUiDisplayedAgent,
   updateAppUiLocation,
   updateLastAssistantMessage,
 } from "./app-control-bridge";
@@ -11,6 +12,7 @@ import {
 vi.mock("@/utils/read-aloud", () => ({
   startReadAloud: vi.fn(),
   stopReadAloud: vi.fn(),
+  isReadAloudActive: vi.fn(() => false),
 }));
 
 describe("app-control-bridge", () => {
@@ -61,10 +63,34 @@ describe("app-control-bridge", () => {
 
   it("navigates via registered navigation handle", async () => {
     const navigateToPath = vi.fn();
-    cleanups.push(registerNavigationController({ navigateToPath }));
+    cleanups.push(registerNavigationController({ navigateToPath, openAgent: vi.fn() }));
 
     const res = await executeAppControlCommand("navigate", { screen: "team" });
     expect(res.ok).toBe(true);
     expect(navigateToPath).toHaveBeenCalledWith("/team");
+  });
+
+  it("opens the agent itself when navigate names one, instead of the session list", async () => {
+    const navigateToPath = vi.fn();
+    const openAgent = vi.fn();
+    cleanups.push(registerNavigationController({ navigateToPath, openAgent }));
+    updateAppUiLocation({ pathname: "/", screen: "home", activeServerId: "srv-active" });
+
+    await executeAppControlCommand("navigate", { screen: "sessions", agentId: "a1" });
+    expect(openAgent).toHaveBeenLastCalledWith({ serverId: "srv-active", agentId: "a1" });
+
+    await executeAppControlCommand("navigate", { agentId: "a2", serverId: "srv-2" });
+    expect(openAgent).toHaveBeenLastCalledWith({ serverId: "srv-2", agentId: "a2" });
+    expect(navigateToPath).not.toHaveBeenCalled();
+  });
+
+  it("tracks the displayed agent and clears only its own report", () => {
+    updateAppUiDisplayedAgent({ serverId: "srv", agentId: "a1", title: "Montre" });
+    expect(getAppUiSnapshot().activeAgentId).toBe("a1");
+    updateAppUiDisplayedAgent({ serverId: "srv", agentId: "a2", title: "Sonar" });
+    updateAppUiDisplayedAgent({ serverId: "srv", agentId: null, previousAgentId: "a1" });
+    expect(getAppUiSnapshot().activeAgentId).toBe("a2");
+    updateAppUiDisplayedAgent({ serverId: "srv", agentId: null, previousAgentId: "a2" });
+    expect(getAppUiSnapshot().activeAgentId).toBeNull();
   });
 });

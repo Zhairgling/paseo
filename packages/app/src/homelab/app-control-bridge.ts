@@ -1,4 +1,4 @@
-import { startReadAloud, stopReadAloud } from "@/utils/read-aloud";
+import { isReadAloudActive, startReadAloud, stopReadAloud } from "@/utils/read-aloud";
 import type { UsageEventSource } from "./api";
 import { trackUsageEvent } from "./usage-stats";
 
@@ -12,6 +12,8 @@ export interface ComposerControlHandle {
 
 export interface NavigationControlHandle {
   navigateToPath: (path: string) => void;
+  /** Opens the agent's tab in its workspace (navigateToAgent), not a list. */
+  openAgent: (input: { serverId: string; agentId: string }) => void;
 }
 
 export interface TeamTabControlHandle {
@@ -136,6 +138,39 @@ export function updateAppUiLocation(next: {
     });
   }
   notifySnapshotListeners();
+}
+
+/**
+ * The agent whose tab the focused workspace shows. Reported by the workspace screen; a screen
+ * that loses focus clears only its own agent, so a newer report is never erased.
+ */
+export function updateAppUiDisplayedAgent(next: {
+  serverId: string;
+  agentId: string | null;
+  title?: string | null;
+  previousAgentId?: string | null;
+}): void {
+  if (next.agentId === null) {
+    if (uiMeta.activeAgentId !== next.previousAgentId) return;
+    uiMeta.activeAgentId = null;
+    uiMeta.activeSessionTitle = null;
+    notifySnapshotListeners();
+    return;
+  }
+  if (
+    uiMeta.activeAgentId === next.agentId &&
+    uiMeta.activeServerId === next.serverId &&
+    uiMeta.activeSessionTitle === (next.title ?? null)
+  ) {
+    return;
+  }
+  updateAppUiLocation({
+    pathname: uiMeta.pathname,
+    screen: uiMeta.screen,
+    activeServerId: next.serverId,
+    activeAgentId: next.agentId,
+    activeSessionTitle: next.title ?? null,
+  });
 }
 
 /** The whole text of the agent's last message on screen, for the voice assistant to read it. */
@@ -287,6 +322,25 @@ function resolveRoutePath(args: Record<string, unknown>): string | null {
   }
 }
 
+function runNavigateCommand(args: Record<string, unknown>): Record<string, unknown> {
+  const agentId = typeof args.agentId === "string" ? args.agentId.trim() : "";
+  if (agentId) {
+    const serverId =
+      (typeof args.serverId === "string" && args.serverId.trim()) || uiMeta.activeServerId;
+    if (!serverId || !activeNavigation) {
+      return { ok: false, error: "Hôte inconnu ou navigation indisponible" };
+    }
+    activeNavigation.openAgent({ serverId, agentId });
+    return { ok: true, openedAgent: agentId, serverId };
+  }
+  const path = resolveRoutePath(args);
+  if (!path || !activeNavigation) {
+    return { ok: false, error: "Route invalide ou navigation indisponible" };
+  }
+  activeNavigation.navigateToPath(path);
+  return { ok: true, navigatedTo: path };
+}
+
 async function runComposerCommand(
   command: string,
   args: Record<string, unknown>,
@@ -322,8 +376,9 @@ async function runComposerCommand(
 
 function runSpeechCommand(command: string, args: Record<string, unknown>): Record<string, unknown> {
   if (command === "speech.stop") {
+    const wasSpeaking = isReadAloudActive();
     stopReadAloud();
-    return { ok: true, stopped: true };
+    return { ok: true, stopped: true, wasSpeaking };
   }
   const rawArgText = typeof args.text === "string" ? args.text.trim() : "";
   const text = rawArgText || lastAssistantMsg?.text || "";
@@ -405,12 +460,7 @@ export async function executeAppControlCommand(
   }
 
   if (command === "navigate") {
-    const path = resolveRoutePath(args);
-    if (!path || !activeNavigation) {
-      return { ok: false, error: "Route invalide ou navigation indisponible" };
-    }
-    activeNavigation.navigateToPath(path);
-    return { ok: true, navigatedTo: path };
+    return runNavigateCommand(args);
   }
 
   if (command.startsWith("composer.")) {

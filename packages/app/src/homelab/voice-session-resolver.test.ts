@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import {
+  describeUnresolved,
+  normalizeSpokenName,
+  resolveVoiceSession,
+  type VoiceSessionCandidate,
+} from "./voice-session-resolver";
+
+function session(
+  id: string,
+  title: string,
+  cwd: string,
+  extra: Partial<VoiceSessionCandidate> = {},
+): VoiceSessionCandidate {
+  return { serverId: "srv", id, title, cwd, status: "idle", pinned: false, ...extra };
+}
+
+const SESSIONS: VoiceSessionCandidate[] = [
+  session("5a869a2f-1111", "Montre Core 5", "/home/j/Documents/GitHub/testMontre", {
+    status: "running",
+    pinned: true,
+  }),
+  session("fc4b9ac0-2222", "Satellites ESP", "/home/j/Documents/GitHub/esp", { pinned: true }),
+  session("ef96ca01-3333", "Caporal-ia", "/Users/j/kill-echod/ia"),
+  session("2f4ba691-4444", "Écho firmware", "/home/j/Documents/GitHub/echo-libre"),
+  session("225c89c2-5555", "echo ui", "/home/j/Documents/GitHub/echo-libre"),
+  session("59a0246a-6666", "ajucode (reprise 54a367c1)", "/home/j/Documents/GitHub/paseo"),
+  session("f965ad41-7777", "Sonar", "/home/j/Documents/GitHub/echo-libre"),
+  session("aa11bb22-8888", "Colab etc", "/home/j/homelab/paseo-colab"),
+];
+
+function resolvedId(query: string, options = {}): string | null {
+  const res = resolveVoiceSession(query, SESSIONS, options);
+  return res.kind === "match" ? res.session.id : null;
+}
+
+describe("normalizeSpokenName", () => {
+  it("drops accents and case and applies spoken aliases", () => {
+    expect(normalizeSpokenName("L'Écho")).toBe("l echo");
+    expect(normalizeSpokenName("à ji code")).toBe("ajucode");
+    expect(normalizeSpokenName("RFM 3")).toBe("lfm3");
+    expect(normalizeSpokenName("mi band huit")).toBe("miband 8");
+  });
+});
+
+describe("resolveVoiceSession", () => {
+  it("finds a session by a word of its title, insensitive to case and accents", () => {
+    expect(resolvedId("montre")).toBe("5a869a2f-1111");
+    expect(resolvedId("la Montre")).toBe("5a869a2f-1111");
+    expect(resolvedId("satellite")).toBe("fc4b9ac0-2222");
+    expect(resolvedId("les satellites")).toBe("fc4b9ac0-2222");
+    expect(resolvedId("caporal")).toBe("ef96ca01-3333");
+    expect(resolvedId("sonar")).toBe("f965ad41-7777");
+  });
+
+  it("accepts the whole title and number words", () => {
+    expect(resolvedId("Montre Core cinq")).toBe("5a869a2f-1111");
+    expect(resolvedId("le firmware de l'écho")).toBe("2f4ba691-4444");
+  });
+
+  it("matches the folder name and mangled transcriptions", () => {
+    expect(resolvedId("paseo colab")).toBe("aa11bb22-8888");
+    expect(resolvedId("à ji code")).toBe("59a0246a-6666");
+    expect(resolvedId("club exetera")).toBe("aa11bb22-8888");
+    expect(resolvedId("lia")).toBe("ef96ca01-3333");
+    expect(resolvedId("sattelites")).toBe("fc4b9ac0-2222");
+  });
+
+  it("resolves an id or an id prefix, even spelled out with spaces", () => {
+    expect(resolvedId("ef96ca0")).toBe("ef96ca01-3333");
+    expect(resolvedId("e f 9 6 c a")).toBe("ef96ca01-3333");
+    expect(resolvedId("5a869a2f-1111")).toBe("5a869a2f-1111");
+  });
+
+  it("does not read the reprise id inside a title as the session's name", () => {
+    expect(resolvedId("reprise")).toBeNull();
+  });
+
+  it("returns every plausible session when the name is ambiguous", () => {
+    const res = resolveVoiceSession("écho", SESSIONS);
+    expect(res.kind).toBe("ambiguous");
+    if (res.kind !== "ambiguous") return;
+    expect(res.candidates.map((c) => c.id).sort()).toEqual(["225c89c2-5555", "2f4ba691-4444"]);
+  });
+
+  it("is ambiguous on an id prefix shared by two sessions", () => {
+    const twins = [session("ab12cd-1", "A", "/a"), session("ab12ef-2", "B", "/b")];
+    expect(resolveVoiceSession("ab12", twins).kind).toBe("ambiguous");
+  });
+
+  it("prefers the pinned session when two have the same name", () => {
+    const twins = [
+      session("old-1", "Montre", "/m"),
+      session("new-2", "Montre", "/m", { pinned: true }),
+    ];
+    const res = resolveVoiceSession("montre", twins);
+    expect(res.kind === "match" && res.session.id).toBe("new-2");
+  });
+
+  it("stays ambiguous when two same-name sessions are both unpinned", () => {
+    const twins = [session("old-1", "Montre", "/m"), session("new-2", "Montre", "/m")];
+    expect(resolveVoiceSession("montre", twins).kind).toBe("ambiguous");
+  });
+
+  it("reports nothing found with hints, pinned first", () => {
+    const res = resolveVoiceSession("frigate", SESSIONS);
+    expect(res.kind).toBe("none");
+    if (res.kind !== "none") return;
+    expect(res.candidates[0].pinned).toBe(true);
+    const out = describeUnresolved("frigate", res);
+    expect(out.ok).toBe(false);
+    expect(out.error).toContain("frigate");
+    expect(out.candidates.length).toBeGreaterThan(0);
+  });
+
+  it("maps 'cette session' and 'l'agent' to the session on screen", () => {
+    const options = { activeAgentId: "f965ad41-7777", activeServerId: "srv" };
+    expect(resolvedId("cette session", options)).toBe("f965ad41-7777");
+    expect(resolvedId("l'agent", options)).toBe("f965ad41-7777");
+    expect(resolveVoiceSession("cette session", SESSIONS).kind).toBe("none");
+  });
+
+  it("skips subagents by name but still opens them by id", () => {
+    const withSub = [
+      session("parent-1", "Montre", "/m"),
+      session("child-29", "Montre", "/m", { isSubagent: true }),
+    ];
+    const byName = resolveVoiceSession("montre", withSub);
+    expect(byName.kind === "match" && byName.session.id).toBe("parent-1");
+    const byId = resolveVoiceSession("child-29", withSub);
+    expect(byId.kind === "match" && byId.session.id).toBe("child-29");
+  });
+});
