@@ -40,7 +40,7 @@ export interface Lfm3ControlHandle {
   sendText: (text: string) => void;
   cancel: () => void;
   /** Test hook: a 16 kHz mono PCM16 clip (base64) sent as if the microphone had heard it. */
-  sendAudio: (pcm16kBase64: string) => void;
+  sendAudio: (pcm16kBase64: string, more: boolean) => void;
   /** Test hook: the voice client state (last reply, tool calls, timings). */
   getState: () => Record<string, unknown>;
 }
@@ -454,7 +454,8 @@ function runLfm3ControlCommand(
     case "lfm3.send_audio": {
       const pcm = String(args.pcm16kBase64 ?? "");
       if (!pcm) return { ok: false, error: "pcm16kBase64 requis" };
-      activeLfm3.sendAudio(pcm);
+      // `more`: another part follows (the daemon caps a request near 100 kB).
+      activeLfm3.sendAudio(pcm, args.more === true);
       return { ok: true, bytes: Math.floor((pcm.length * 3) / 4) };
     }
     case "lfm3.state":

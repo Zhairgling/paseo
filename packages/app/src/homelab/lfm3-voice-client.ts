@@ -711,7 +711,7 @@ export class Lfm3VoiceClient {
    * heard it. Hands-free: 1 s of silence follows so the server VAD ends the utterance; otherwise the
    * clip is committed like a push-to-talk turn.
    */
-  sendAudioClip(pcm16kBase64: string): void {
+  sendAudioClip(pcm16kBase64: string, more = false): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       this.emit({ lastError: "Connecte d'abord le WebSocket LFM3." });
       return;
@@ -725,6 +725,7 @@ export class Lfm3VoiceClient {
     this.turnStartMs = Date.now();
     this.lastUtterance = "(audio_test)";
     for (let i = 0; i < pcm.length; i += chunkBytes) send(pcm.subarray(i, i + chunkBytes));
+    if (more) return;
     if (this.state.handsFree) {
       const silence = new Uint8Array(chunkBytes);
       for (let i = 0; i < 10; i += 1) send(silence);

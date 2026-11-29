@@ -47,7 +47,7 @@ export function registerSharedLfm3Controller(target: DaemonHttpTarget): () => vo
     disconnect: () => client.disconnect(),
     sendText: (t) => client.sendTextPrompt(t),
     cancel: () => client.cancelResponse(),
-    sendAudio: (pcm) => client.sendAudioClip(pcm),
+    sendAudio: (pcm, more) => client.sendAudioClip(pcm, more),
     getState: () => client.getTestSnapshot(),
   });
 }
