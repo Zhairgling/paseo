@@ -19,7 +19,7 @@ Tout est poussé sur `main`. APK installé sur le Magic V6 le 29/11 à 00:45 (in
 
 - Sessions déjà ouvertes avant le 29/11 13 h : sans outils `paseo` tant qu'elles ne sont pas rechargées (`paseo agent reload <id>`, coupe un tour en cours) ou que le daemon ne redémarre pas. Vérifier Antigravity quand son quota revient.
 
-- Son LFM3 dans l'app : `playPcm16` rééchantillonne 24→16 kHz sans filtre (grain) et joue en `USAGE_VOICE_COMMUNICATION` ; le client attend jusqu'à 8 s d'audio ou la fin (`MAX_BUFFERED_AUDIO_BYTES`), donc délai ressenti ≈ temps total (mesuré côté serveur : médiane ≈ 3 s). Lecture en flux à faire.
+- Son LFM3 dans l'app : lecture en flux codée (`3acf3d0f7`, `streamPcm16` du moteur natif, serveur en 16 kHz filtré via `audio_out_rate`) ; **à valider à l'oreille sur le téléphone** (pas de trou entre morceaux, barge-in qui coupe net, micro OK après). Reste la lecture en `USAGE_VOICE_COMMUNICATION` (traitement vocal du téléphone), gardée pour l'annulation d'écho pendant le barge-in.
 - Écran « Nouvelle session » sans jargon workspace (demandé le 29/11) : `/new` (`packages/app/src/app/new.tsx` → `screens/new-workspace-screen`) s'intitule « Nouvel espace de travail » et propose Isolation (répertoire / nouveau worktree / worktree existant), réf. de départ (branches, PR) et projet (`newWorkspace.*` dans `i18n/resources/fr.ts`). Cible : dossier + fournisseur/modèle + message ; masquer isolation/worktree/branches avec `fork-features.ts` ; « espace de travail » → « session »/« dossier ». Regarder aussi le réglage de barre latérale « arborescence Projets/Workspaces ».
 - `point_on_screen` : l'app renvoie seulement la cible, rien n'est dessiné.
 
