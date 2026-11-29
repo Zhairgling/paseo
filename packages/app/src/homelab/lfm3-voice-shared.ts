@@ -9,10 +9,18 @@ import { DEFAULT_LFM3_WS_URL, Lfm3VoiceClient } from "./lfm3-voice-client";
  */
 let shared: Lfm3VoiceClient | null = null;
 let wsUrl = DEFAULT_LFM3_WS_URL;
+const createdListeners = new Set<() => void>();
+
+/** For views mounted before the client exists (the global indicator). */
+export function subscribeSharedLfm3VoiceClient(listener: () => void): () => void {
+  createdListeners.add(listener);
+  return () => createdListeners.delete(listener);
+}
 
 export function getSharedLfm3VoiceClient(target: DaemonHttpTarget): Lfm3VoiceClient {
   if (!shared) {
     shared = new Lfm3VoiceClient(target, wsUrl);
+    for (const listener of createdListeners) listener();
   } else {
     shared.setTarget(target);
   }

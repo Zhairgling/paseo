@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StyleSheet } from "react-native-unistyles";
 import { usePathname } from "expo-router";
 import { Button } from "@/components/ui/button";
-import { peekSharedLfm3VoiceClient } from "./lfm3-voice-shared";
+import { peekSharedLfm3VoiceClient, subscribeSharedLfm3VoiceClient } from "./lfm3-voice-shared";
 
 const noopSubscribe = () => () => undefined;
 
@@ -26,7 +26,11 @@ function voiceLabel(state: {
  * the full panel.
  */
 export function Lfm3VoiceIndicator(): ReactElement | null {
-  const client = peekSharedLfm3VoiceClient();
+  const client = useSyncExternalStore(
+    subscribeSharedLfm3VoiceClient,
+    peekSharedLfm3VoiceClient,
+    peekSharedLfm3VoiceClient,
+  );
   const state = useSyncExternalStore(
     client ? client.subscribe : noopSubscribe,
     () => client?.getState() ?? null,
