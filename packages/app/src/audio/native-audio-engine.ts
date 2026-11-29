@@ -8,7 +8,7 @@ import type {
 import { AudioCaptureStartError } from "./audio-engine-types";
 import { createNativeEngineLease, type NativeEngineLease } from "./native-engine-lease";
 import { createPlaybackQueue } from "./playback";
-import { playPcm16 } from "./pcm";
+import { playPcm16, resamplePcm16 } from "./pcm";
 
 interface NativeSubscription {
   remove(): void;
@@ -80,12 +80,17 @@ export function createNativeAudioEngine(
     captureActive: boolean;
     muted: boolean;
     destroyed: boolean;
+    /** When the streamed PCM written so far ends playing (ms epoch); 0 when not streaming. */
+    streamEndsAt: number;
   } = {
     initialized: false,
     captureActive: false,
     muted: false,
     destroyed: false,
+    streamEndsAt: 0,
   };
+  let streamIdleTimer: ReturnType<typeof setTimeout> | undefined;
+  const isStreaming = () => refs.streamEndsAt > Date.now();
 
   const microphoneSubscription = native.addExpoTwoWayAudioEventListener(
     "onMicrophoneData",
@@ -162,7 +167,7 @@ export function createNativeAudioEngine(
     if (!refs.initialized || refs.destroyed) {
       return;
     }
-    if (refs.captureActive || playback.isPlaying()) {
+    if (refs.captureActive || playback.isPlaying() || isStreaming()) {
       return;
     }
     // The wrapper no-ops on binaries whose native module predates this function.
@@ -218,6 +223,7 @@ export function createNativeAudioEngine(
       if (refs.destroyed) {
         return;
       }
+      clearTimeout(streamIdleTimer);
       refs.destroyed = true;
       try {
         playback.destroy();
@@ -285,8 +291,34 @@ export function createNativeAudioEngine(
     },
 
     play: playback.play,
-    stop: playback.stop,
+
+    async streamPcm16(pcm, sampleRate) {
+      await ensureInitialized();
+      if (refs.destroyed) return;
+      // The native track runs at 16 kHz; a source at that rate is written as is.
+      const bytes = resamplePcm16(pcm, sampleRate, 16000);
+      const now = Date.now();
+      if (!isStreaming()) {
+        native.resumePlayback();
+        refs.streamEndsAt = now;
+      }
+      // Native queues the bytes and writes them to the track back to back.
+      native.playPCMData(bytes);
+      refs.streamEndsAt = Math.max(refs.streamEndsAt, now) + (bytes.length / 2 / 16000) * 1000;
+      clearTimeout(streamIdleTimer);
+      streamIdleTimer = setTimeout(releaseSessionIfIdle, refs.streamEndsAt - now + 250);
+    },
+
+    stop() {
+      playback.stop();
+      if (refs.streamEndsAt > 0) {
+        refs.streamEndsAt = 0;
+        clearTimeout(streamIdleTimer);
+        native.stopPlayback();
+        releaseSessionIfIdle();
+      }
+    },
     clearQueue: playback.clearQueue,
-    isPlaying: playback.isPlaying,
+    isPlaying: () => playback.isPlaying() || isStreaming(),
   };
 }

@@ -21,6 +21,12 @@ export interface AudioEngine {
   isMuted(): boolean;
 
   play(audio: AudioPlaybackSource, signal?: AbortSignal): Promise<number>;
+  /**
+   * Appends 16-bit mono PCM to one continuous stream, for audio that arrives in chunks: no
+   * per-chunk scheduling, so consecutive chunks play without gaps. `stop()` ends the stream.
+   * Absent on engines that can only play whole sources.
+   */
+  streamPcm16?(pcm: Uint8Array, sampleRate: number): Promise<void>;
   stop(): void;
   clearQueue(): void;
   isPlaying(): boolean;

@@ -186,3 +186,36 @@ test("a failed native permission request retains the permission reason and origi
   expect(fake.hasEngine()).toBe(false);
   await engine.destroy();
 });
+
+test("streamed PCM goes to the native track chunk by chunk, at 16 kHz, until stop", async () => {
+  const fake = fakeTwoWayAudio();
+  const writes: number[] = [];
+  let resumes = 0;
+  let stops = 0;
+  const engine = createNativeAudioEngine(
+    deps({
+      ...fake.native,
+      playPCMData: (bytes: Uint8Array) => writes.push(bytes.length),
+      resumePlayback: () => {
+        resumes += 1;
+      },
+      stopPlayback: () => {
+        stops += 1;
+      },
+    }),
+    recordingCallbacks,
+  );
+
+  // 160 ms at 16 kHz is written as is; 80 ms at 24 kHz is resampled to the track's 16 kHz.
+  await engine.streamPcm16?.(new Uint8Array(16_000 * 2 * 0.16), 16_000);
+  await engine.streamPcm16?.(new Uint8Array(24_000 * 2 * 0.08), 24_000);
+
+  expect(writes).toEqual([5_120, 2_560]);
+  expect(resumes).toBe(1);
+  expect(engine.isPlaying()).toBe(true);
+
+  engine.stop();
+  expect(stops).toBe(1);
+  expect(engine.isPlaying()).toBe(false);
+  await engine.destroy();
+});

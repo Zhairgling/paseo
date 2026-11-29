@@ -150,8 +150,9 @@ async function runSendTool(
   return { ok: true, delivered: true, res };
 }
 
-// Server generates ~5x faster than real time: buffer a whole short reply (<= 8 s of 24 kHz int16)
-// and play it as ONE segment so there are no gaps/clicks between play() calls.
+// Engines without streamPcm16 (web) play whole sources: the server generates ~5x faster than real
+// time, so buffer a whole short reply (<= 8 s of 24 kHz int16) and play it as ONE segment, with no
+// gaps between play() calls. Native streams each chunk instead (see playAudioDelta).
 const MAX_BUFFERED_AUDIO_BYTES = 24_000 * 2 * 8;
 
 const KNOWN_LFM3_TOOLS = new Set([
@@ -261,6 +262,9 @@ export class Lfm3VoiceClient {
   private pendingAudioChunks: Uint8Array[] = [];
   private pendingAudioBytes = 0;
   private pendingSampleRate = 24_000;
+  /** Ordered writes of streamed chunks; a cancel bumps the generation so queued ones are dropped. */
+  private streamChain: Promise<void> = Promise.resolve();
+  private streamGeneration = 0;
   private state: Lfm3VoiceState = {
     connectionState: "disconnected",
     wsUrl: DEFAULT_LFM3_WS_URL,
@@ -328,13 +332,17 @@ export class Lfm3VoiceClient {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const snap = getAppUiSnapshot();
     this.lastAgentKey = `${snap.screen}:${snap.activeAgentId ?? ""}`;
+    // A streaming engine plays each chunk as it arrives at its native 16 kHz: the server sends
+    // that rate band-limited and in small chunks. Otherwise replies are buffered (see below).
+    const streams = Boolean(this.ensureAudio().streamPcm16);
     this.ws.send(
       JSON.stringify({
         type: "session.config",
         system_prompt: formatActivePaseoContext(snap),
         tools_enabled: true,
         language_hint: "fr",
-        audio_chunk_ms: 240,
+        audio_chunk_ms: streams ? 160 : 240,
+        ...(streams ? { audio_out_rate: 16_000 } : {}),
       }),
     );
   }
@@ -388,6 +396,7 @@ export class Lfm3VoiceClient {
       this.ws.close();
       this.ws = null;
     }
+    this.streamGeneration += 1;
     // Stop capture too: disconnecting mid push-to-talk otherwise left the mic open.
     void this.audio?.stopCapture().catch(() => undefined);
     this.audio?.clearQueue();
@@ -431,6 +440,17 @@ export class Lfm3VoiceClient {
     if (!b64) return;
     this.pendingSampleRate = typeof msg.sample_rate === "number" ? msg.sample_rate : 24_000;
     const bytes = new Uint8Array(base64ToArrayBuffer(b64));
+    const engine = this.ensureAudio();
+    if (engine.streamPcm16) {
+      const generation = this.streamGeneration;
+      const rate = this.pendingSampleRate;
+      this.streamChain = this.streamChain
+        .then(() =>
+          generation === this.streamGeneration ? engine.streamPcm16?.(bytes, rate) : undefined,
+        )
+        .catch(() => undefined);
+      return;
+    }
     this.pendingAudioChunks.push(bytes);
     this.pendingAudioBytes += bytes.byteLength;
     if (this.pendingAudioBytes >= MAX_BUFFERED_AUDIO_BYTES) {
@@ -553,6 +573,7 @@ export class Lfm3VoiceClient {
   }
 
   cancelResponse(): void {
+    this.streamGeneration += 1;
     this.audio?.clearQueue();
     this.audio?.stop();
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {

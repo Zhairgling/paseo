@@ -42,7 +42,7 @@ export function parsePcmSampleRate(mimeType: string): number | null {
   return Number.isFinite(rate) && rate > 0 ? rate : null;
 }
 
-function resamplePcm16(pcm: Uint8Array, fromRate: number, toRate: number): Uint8Array {
+export function resamplePcm16(pcm: Uint8Array, fromRate: number, toRate: number): Uint8Array {
   if (fromRate === toRate) {
     return pcm;
   }
