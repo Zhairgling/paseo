@@ -35,6 +35,7 @@ import {
   readPinnedSessions,
   writePinnedSessions,
 } from "./pinned-sessions-store.js";
+import { resolveSendTargetAgent } from "./homelab-send-target.js";
 import { getOrCreateServerId } from "./server-id.js";
 import { readSessionTags, setSessionTag } from "./session-tags-store.js";
 
@@ -710,6 +711,25 @@ async function buildTeamView(paseoHome: string, requestedCwd: string | undefined
   };
 }
 
+async function sendToOneAgent(
+  res: Response,
+  agents: DiskAgentRecord[],
+  input: { agentId: string; behavior: string; prompt: string },
+): Promise<void> {
+  const resolved = resolveSendTargetAgent(agents, input.agentId);
+  if (!resolved.ok) {
+    res.status(resolved.status).json(resolved);
+    return;
+  }
+  const r = await runCmd(
+    PASEO_BIN,
+    ["send", resolved.id, "--behavior", input.behavior, "--no-wait", input.prompt],
+    15_000,
+  );
+  const result = { id: resolved.id, rc: r.rc, stdout: r.stdout, stderr: r.stderr };
+  res.status(r.rc === 0 ? 200 : 500).json({ ok: r.rc === 0, results: [result] });
+}
+
 export function registerHomelabRoutes(
   app: Express,
   deps: { paseoHome: string; serverId?: string; logger: Pick<Logger, "info" | "warn" | "error"> },
@@ -982,8 +1002,10 @@ export function registerHomelabRoutes(
       behavior?: string;
       prompt?: string;
       cwd?: string;
+      agentId?: string;
     };
     const target = String(body.target ?? "both").trim();
+    const agentId = typeof body.agentId === "string" ? body.agentId.trim() : "";
     const behavior =
       body.behavior === "steer" || body.behavior === "interrupt" ? body.behavior : "queue";
     const prompt = String(body.prompt ?? "").trim();
@@ -991,6 +1013,13 @@ export function registerHomelabRoutes(
 
     if (!prompt) {
       res.status(400).json({ ok: false, error: "Le message est vide" });
+      return;
+    }
+
+    if (agentId && target !== "launch_both") {
+      void (async () => {
+        await sendToOneAgent(res, await loadDiskAgents(paseoHome), { agentId, behavior, prompt });
+      })();
       return;
     }
 
