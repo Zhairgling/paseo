@@ -12,38 +12,22 @@ import { StyleSheet } from "react-native-unistyles";
 import { AdaptiveTextInput } from "@/components/adaptive-text-input";
 import { Button } from "@/components/ui/button";
 import { type DaemonHttpTarget } from "./api";
-import { registerLfm3Controller } from "./app-control-bridge";
-import { DEFAULT_LFM3_WS_URL, Lfm3VoiceClient } from "./lfm3-voice-client";
+import { getLfm3WsUrl, getSharedLfm3VoiceClient, setLfm3WsUrl } from "./lfm3-voice-shared";
 
 export function Lfm3VoicePanel({ target }: { target: DaemonHttpTarget }): ReactElement {
-  const client = useMemo(() => new Lfm3VoiceClient(target, DEFAULT_LFM3_WS_URL), [target]);
+  const client = useMemo(() => getSharedLfm3VoiceClient(target), [target]);
   const state = useSyncExternalStore(
     client.subscribe,
     () => client.getState(),
     () => client.getState(),
   );
-  const [wsUrlInput, setWsUrlInput] = useState(DEFAULT_LFM3_WS_URL);
+  const [wsUrlInput, setWsUrlInput] = useState(getLfm3WsUrl);
   const [textInput, setTextInput] = useState("");
   const [textResetKey, setTextResetKey] = useState(0);
 
   useEffect(() => {
-    client.setTarget(target);
-  }, [client, target]);
-
-  useEffect(() => {
-    const unreg = registerLfm3Controller({
-      connect: () => client.connect(wsUrlInput),
-      disconnect: () => client.disconnect(),
-      sendText: (t) => client.sendTextPrompt(t),
-      cancel: () => client.cancelResponse(),
-      sendAudio: (pcm) => client.sendAudioClip(pcm),
-      getState: () => client.getTestSnapshot(),
-    });
-    return () => {
-      unreg();
-      client.disconnect();
-    };
-  }, [client, wsUrlInput]);
+    setLfm3WsUrl(wsUrlInput);
+  }, [wsUrlInput]);
 
   const handleToggleConnect = useCallback(() => {
     if (state.connectionState === "ready" || state.connectionState === "connecting") {
