@@ -17,3 +17,10 @@ const GIT_TAB_KINDS: ReadonlySet<WorkspaceTabTarget["kind"]> = new Set([
 export function isGitWorkspaceTab(target: WorkspaceTabTarget): boolean {
   return GIT_TAB_KINDS.has(target.kind);
 }
+
+/**
+ * The composer's dictation and realtime voice mode buttons give way to one Assistant button that
+ * drives the LFM3 hands-free assistant, with its card above the input (homelab/lfm3-assistant-card).
+ * Long-pressing the Assistant button still starts the old dictation.
+ */
+export const FORK_VOICE_ASSISTANT_IN_COMPOSER = true;

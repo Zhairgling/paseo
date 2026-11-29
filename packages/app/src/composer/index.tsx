@@ -86,6 +86,7 @@ import {
   type AttachmentMenuItem,
   type ComposerKeyPressEvent,
   type MessageInputRef,
+  type VoiceButtonSlot,
 } from "./input/input";
 import type { ImageAttachment, MessagePayload, TextReplacement } from "./types";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
@@ -203,6 +204,8 @@ import {
 import { useOnDeviceLlmStore } from "@/stores/ondevice-llm-store";
 import { registerActiveComposerController } from "@/homelab/app-control-bridge";
 import { trackUsageEvent } from "@/homelab/usage-stats";
+import { FORK_VOICE_ASSISTANT_IN_COMPOSER } from "@/homelab/fork-features";
+import { Lfm3AssistantCard, Lfm3AssistantComposerButton } from "@/homelab/lfm3-assistant-card";
 import { canRepromptText, formatRepromptDownloadBadge, REPROMPT_MODE_LABELS } from "./reprompt";
 import type { RepromptMode } from "../../modules/aju-ondevice-llm";
 
@@ -2306,6 +2309,7 @@ function ComposerContentImpl({
 
   const voiceModeContent = useMemo(
     () =>
+      !FORK_VOICE_ASSISTANT_IN_COMPOSER &&
       offersVoiceMode({
         isVoiceModeForAgent,
         hasAgent,
@@ -2337,6 +2341,21 @@ function ComposerContentImpl({
       t,
       voiceToggleKeys,
     ],
+  );
+
+  // Homelab fork: one Assistant button stands for dictation (long press) and voice mode.
+  const renderVoiceButton = useMemo(
+    () =>
+      FORK_VOICE_ASSISTANT_IN_COMPOSER
+        ? (dictation: VoiceButtonSlot) => (
+            <Lfm3AssistantComposerButton
+              glyph={toolbarGlyph}
+              onDictationPress={dictation.onDictationPress}
+              isDictationStartEnabled={dictation.isDictationStartEnabled}
+            />
+          )
+        : undefined,
+    [toolbarGlyph],
   );
 
   const [repromptUndo, setRepromptUndo] = useState<{
@@ -2801,6 +2820,7 @@ function ComposerContentImpl({
                 onDismiss={handleDismissRepromptUndo}
               />
             ) : null}
+            {FORK_VOICE_ASSISTANT_IN_COMPOSER && !isFullscreen ? <Lfm3AssistantCard /> : null}
 
             <ComposerAutocompleteBinding
               text={textSource}
@@ -2851,6 +2871,7 @@ function ComposerContentImpl({
                   leftContent={leftContent}
                   beforeVoiceContent={beforeVoiceContent}
                   voiceModeContent={voiceModeContent}
+                  renderVoiceButton={renderVoiceButton}
                   activeActionContent={activeActionContent}
                   voiceServerId={serverId}
                   voiceAgentId={agentId}
