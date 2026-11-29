@@ -4,8 +4,10 @@ import {
   executeAppControlCommand,
   formatActivePaseoContext,
   getAppUiSnapshot,
+  getLastAssistantMessageText,
   subscribeAppUiSnapshot,
 } from "./app-control-bridge";
+import { toSpokenMessage } from "./spoken-text";
 import { trackUsageEvent } from "./usage-stats";
 
 export const DEFAULT_LFM3_WS_URL = "ws://100.67.68.24:18765";
@@ -190,6 +192,13 @@ async function runReadMarkdownTool(
   return { ok: true, content: (doc.content ?? "").slice(0, 1800) };
 }
 
+// LFM3 reads the message itself, in its own voice: the tool only hands it the text.
+function runReadAloudTool(): Record<string, unknown> {
+  const text = getLastAssistantMessageText();
+  if (!text?.trim()) return { ok: false, error: "Aucun message de l'agent à lire" };
+  return { ok: true, ...toSpokenMessage(text) };
+}
+
 function runPassiveTool(name: string, args: Record<string, unknown>): Record<string, unknown> {
   if (name === "point_on_screen") {
     return { ok: true, target: String(args.target ?? "").trim() };
@@ -243,7 +252,7 @@ export async function executeLfm3PaseoTool(
       // Sends what is already in the composer, as dictated earlier with draft.
       return executeAppControlCommand("composer.submit", {}, "assistant_local");
     case "read_aloud":
-      return executeAppControlCommand("speech.read_aloud", {}, "assistant_local");
+      return runReadAloudTool();
     case "stop_speech":
     case "interrupt_session":
       return executeAppControlCommand("speech.stop", {}, "assistant_local");

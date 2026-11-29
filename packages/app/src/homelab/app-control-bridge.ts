@@ -138,6 +138,11 @@ export function updateAppUiLocation(next: {
   notifySnapshotListeners();
 }
 
+/** The whole text of the agent's last message on screen, for the voice assistant to read it. */
+export function getLastAssistantMessageText(): string | null {
+  return lastAssistantMsg?.text ?? null;
+}
+
 export function updateRecentContextMessages(messages: RecentContextMessage[]): void {
   recentContextMessages = messages.slice(-3).map((m) => ({
     role: m.role,
