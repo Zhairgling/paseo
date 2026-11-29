@@ -43,7 +43,7 @@ export function setLfm3WsUrl(url: string): void {
 export function registerSharedLfm3Controller(target: DaemonHttpTarget): () => void {
   const client = getSharedLfm3VoiceClient(target);
   return registerLfm3Controller({
-    connect: () => client.connect(wsUrl),
+    connect: (options) => client.connect(wsUrl, options),
     disconnect: () => client.disconnect(),
     sendText: (t) => client.sendTextPrompt(t),
     cancel: () => client.cancelResponse(),

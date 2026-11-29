@@ -35,7 +35,7 @@ export interface MediaControlHandle {
 }
 
 export interface Lfm3ControlHandle {
-  connect: () => void;
+  connect: (options?: { handsFree?: boolean }) => void;
   disconnect: () => void;
   sendText: (text: string) => void;
   cancel: () => void;
@@ -437,7 +437,8 @@ function runLfm3ControlCommand(
   if (!activeLfm3) return { ok: false, error: "Panneau LFM3 non monté" };
   switch (command) {
     case "lfm3.connect":
-      activeLfm3.connect();
+      // handsFree:false keeps the microphone closed: test clips only, no room sound.
+      activeLfm3.connect({ handsFree: args.handsFree !== false });
       return { ok: true };
     case "lfm3.disconnect":
       activeLfm3.disconnect();

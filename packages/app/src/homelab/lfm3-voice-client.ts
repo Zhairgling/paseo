@@ -469,7 +469,9 @@ export class Lfm3VoiceClient {
     );
   }
 
-  connect(wsUrl?: string): void {
+  /** `handsFree: false` connects with the microphone closed (tests while people talk nearby). */
+  connect(wsUrl?: string, options: { handsFree?: boolean } = {}): void {
+    const openMic = options.handsFree ?? true;
     const url = (wsUrl ?? this.state.wsUrl).trim() || DEFAULT_LFM3_WS_URL;
     this.disconnect();
     this.emit({ connectionState: "connecting", wsUrl: url, lastError: "" });
@@ -479,7 +481,7 @@ export class Lfm3VoiceClient {
     socket.addEventListener("open", () => {
       this.pushSessionConfig();
       // Hands-free by default: talking is enough, and talking over a reply cuts it.
-      void this.setHandsFree(true);
+      if (openMic) void this.setHandsFree(true);
       this.unsubContext = subscribeAppUiSnapshot(() => {
         const snap = getAppUiSnapshot();
         // Messages load after the session opens: resend when what the model would read changes.
