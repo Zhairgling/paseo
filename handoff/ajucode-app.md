@@ -23,10 +23,12 @@ Tout est poussé sur `main`. APK installé sur le Magic V6 le 29/11 à 00:45 (in
   - `interrupt_session` : session nommée ou « l'agent / cette session » → `cancelAgent` ; sans session : coupe la parole si l'assistant parlait (barge-in ou lecture), sinon arrête l'agent affiché s'il tourne.
   - `list_sessions` lit le store de l'app (tous dossiers, épinglées d'abord), `/team` en secours seulement.
   - La session affichée (`activeAgentId` du snapshot) n'était jamais remplie : l'écran workspace focalisé la rapporte maintenant (`use-report-displayed-agent.ts`).
+- `6d3463860` (29/11, pas encore dans l'APK) : **bouton Assistant dans le compositeur** (`FORK_VOICE_ASSISTANT_IN_COMPOSER` dans `fork-features.ts`). Il remplace le micro de dictée et le bouton « Mode vocal » ; appui = connecte LFM3 (URL de `getLfm3WsUrl`, réglable dans Équipe) ou affiche/masque la carte ; **appui long = ancienne dictée**. Carte assistant au-dessus du champ (`homelab/lfm3-assistant-card.tsx`) dans toutes les conversations tant que l'assistant est connecté : état, dernière réponse (3 lignes), dernier outil en clair (`lfm3-voice-summary.ts` + test), micro, arrêter de parler, raccrocher, repliable (état ouvert/replié global, survit au changement de conversation). La pastille flottante est cachée sur `/workspace/`, `/agent/`, `/new` et Équipe. Le mode vocal temps réel amont n'est plus accessible que par son raccourci clavier.
 - Daemon : `/api/homelab/send` respecte `agentId` (un seul agent, préfixe unique, 409 si ambigu, 404 sinon ; `homelab-send-target.ts` + test). **Effectif au prochain redémarrage du daemon 6767.**
 
 ## Ce qui reste
 
+- **APK à reconstruire et tester** pour le bouton Assistant : appui = connexion + carte ; appui long = dictée ; carte qui reste en changeant de conversation (`switch_session`) ; pastille absente en conversation ; boutons micro / stop / raccrocher ; carte repliée = une ligne.
 - **APK à reconstruire et installer** pour les outils vocaux ci-dessus, puis tester sans parler (skill `test-vocal-sans-parler`) : `send` « montre », nom ambigu « écho », `switch_session`, `interrupt_session`.
 - Pas de confirmation orale avant `send` vers une autre session ni avant d'arrêter un agent (demandée par `idees-outils-vocaux.md` § Pièges) : à faire côté prompt/LoRA ou app.
 - `read_aloud` et le contexte LFM3 lisent `lastAssistantMsg` / `recentContextMessages` du bridge, que rien ne remplit en production (seuls les tests appellent `updateLastAssistantMessage`) : `read_aloud` répond « Aucun message » ; à brancher sur la timeline de l'agent affiché.
