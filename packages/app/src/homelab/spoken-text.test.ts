@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { nextSpokenPage, toSpokenMessage } from "./spoken-text";
+import {
+  nextSpokenPage,
+  speakMarkdownTables,
+  toReadAloudOutput,
+  toSpokenMessage,
+} from "./spoken-text";
 
 describe("toSpokenMessage", () => {
   it("drops code and Markdown so the assistant can read the message", () => {
@@ -46,5 +51,27 @@ describe("nextSpokenPage", () => {
     expect(nextSpokenPage("Autre message.", 11_000)).toMatchObject({ part: 1, truncated: false });
     nextSpokenPage(long, 12_000);
     expect(nextSpokenPage(long, 12_000 + 4 * 60_000).part).toBe(1);
+  });
+});
+
+describe("speakMarkdownTables", () => {
+  it("reads a table row by row with its headers", () => {
+    const md =
+      "Voici l'état :\n| Session | État |\n|---|---|\n| Montre | en cours |\n| Sonar | fini |\nVoilà.";
+    expect(speakMarkdownTables(md)).toBe(
+      "Voici l'état :\nTableau de 2 lignes. Première ligne : Session, Montre ; État, en cours. Deuxième ligne : Session, Sonar ; État, fini.\nVoilà.",
+    );
+  });
+});
+
+describe("toReadAloudOutput", () => {
+  it("gives every page at once", () => {
+    const long = Array.from({ length: 30 }, (_, i) => `Phrase numéro ${i} du compte rendu.`).join(
+      " ",
+    );
+    const out = toReadAloudOutput(long);
+    expect(out.pages.length).toBeGreaterThan(2);
+    expect(out.pages.join(" ")).toBe(long);
+    expect(out.message).toBe(out.pages[0]);
   });
 });

@@ -7,7 +7,7 @@ import {
   getLastAssistantMessageText,
   subscribeAppUiSnapshot,
 } from "./app-control-bridge";
-import { nextSpokenPage } from "./spoken-text";
+import { toReadAloudOutput } from "./spoken-text";
 import {
   getDisplayedVoiceSession,
   interruptVoiceSession,
@@ -277,7 +277,7 @@ async function runReadMarkdownTool(
 function runReadAloudTool(): Record<string, unknown> {
   const text = getLastAssistantMessageText();
   if (!text?.trim()) return { ok: false, error: "Aucun message de l'agent à lire" };
-  return { ok: true, ...nextSpokenPage(text) };
+  return { ok: true, ...toReadAloudOutput(text) };
 }
 
 function runPassiveTool(name: string, args: Record<string, unknown>): Record<string, unknown> {
