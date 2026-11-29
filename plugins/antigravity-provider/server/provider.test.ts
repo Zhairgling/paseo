@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import type { ProviderEvent } from "@getpaseo/plugin/server/provider";
@@ -985,4 +985,28 @@ it("loads global Claude rules, repo CLAUDE.md, and project MEMORY.md for shared 
   expect(context).toContain("Global rule: use ssh mac.");
   expect(context).toContain("Repo rule: run cargo test --locked.");
   expect(context).toContain("- [Note](note.md) — shared decision.");
+});
+
+it("skips rule files agy already loads and adds the handoff and shared memory index", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "paseo-shared-agents-"));
+  directories.push(root);
+  const home = path.join(root, "home");
+  const repo = path.join(root, "repo", "my-project");
+  await mkdir(path.join(home, ".claude"), { recursive: true });
+  await mkdir(path.join(home, ".gemini"), { recursive: true });
+  await mkdir(path.join(home, "agents", "memoire"), { recursive: true });
+  await mkdir(repo, { recursive: true });
+  await writeFile(path.join(home, "agents", "AGENTS.md"), "Global rule: one file for all.");
+  await symlink(path.join(home, "agents", "AGENTS.md"), path.join(home, ".claude", "CLAUDE.md"));
+  await symlink(path.join(home, "agents", "AGENTS.md"), path.join(home, ".gemini", "GEMINI.md"));
+  await writeFile(path.join(repo, "CLAUDE.md"), "Repo rule: run the tests.");
+  await symlink(path.join(repo, "CLAUDE.md"), path.join(repo, "AGENTS.md"));
+  await writeFile(path.join(repo, "HANDOFF.md"), "Next: wire the player.");
+  await writeFile(path.join(home, "agents", "memoire", "MEMORY.md"), "- [Voix](voix.md) — S2S.");
+
+  const context = buildSharedClaudeContext(repo, home) ?? "";
+  expect(context).not.toContain("Global rule: one file for all.");
+  expect(context).not.toContain("Repo rule: run the tests.");
+  expect(context).toContain("Next: wire the player.");
+  expect(context).toContain("- [Voix](voix.md) — S2S.");
 });

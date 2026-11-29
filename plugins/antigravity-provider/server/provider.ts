@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { execCommand } from "@getpaseo/plugin/server";
@@ -24,8 +24,8 @@ const PASEO_ACP_SYSTEM_RULES = [
   "Do not call Antigravity's local `ConversationService` (`conversations` skill / `localhost:46669`) or `invoke_subagent` when asked to create a conversation the user can open in AjuCode.",
 ].join(" ");
 
-const MAX_SHARED_FILE_CHARS = 2500;
-const MAX_SHARED_TOTAL_CHARS = 7000;
+const MAX_SHARED_FILE_CHARS = 12000;
+const MAX_SHARED_TOTAL_CHARS = 24000;
 
 function readBoundedText(filePath: string, maxChars: number): string | null {
   try {
@@ -39,43 +39,72 @@ function readBoundedText(filePath: string, maxChars: number): string | null {
   }
 }
 
+function realpathOrNull(filePath: string): string | null {
+  try {
+    return realpathSync(filePath);
+  } catch {
+    return null;
+  }
+}
+
 export function encodeClaudeProjectSlug(dirPath: string): string {
   return path.resolve(dirPath).replace(/[^a-zA-Z0-9-]/g, "-");
 }
 
+/** Rule files agy loads itself: global ones under ~/.gemini and the workspace's own. */
+function agyLoadedRuleFiles(homeDir: string, cwd: string | null): string[] {
+  const global = [
+    path.join(homeDir, ".gemini", "GEMINI.md"),
+    path.join(homeDir, ".gemini", "AGENTS.md"),
+    path.join(homeDir, ".gemini", "config", "GEMINI.md"),
+    path.join(homeDir, ".gemini", "config", "AGENTS.md"),
+  ];
+  const workspace = cwd ? [path.join(cwd, "GEMINI.md"), path.join(cwd, "AGENTS.md")] : [];
+  return [...global, ...workspace];
+}
+
 /**
- * Loads global and workspace-level Claude Code rules/memory so Antigravity sessions
- * share the same project history and conventions established with Claude Code.
+ * Adds what Claude Code sessions read and agy does not: Claude rules that are not already
+ * agy's own rule files, the repository's HANDOFF.md, and the shared memory index. Files are
+ * compared by real path, so a rule file linked under both names is sent once.
  */
 export function buildSharedClaudeContext(cwd?: string, homeDir = homedir()): string | null {
   const sections: string[] = [];
   let total = 0;
+  const resolvedCwd = cwd?.trim() ? path.resolve(cwd) : null;
+  const seen = new Set(
+    agyLoadedRuleFiles(homeDir, resolvedCwd)
+      .map(realpathOrNull)
+      .filter((value): value is string => value !== null),
+  );
 
-  const appendSection = (label: string, content: string | null) => {
-    if (!content || total >= MAX_SHARED_TOTAL_CHARS) return;
+  const appendFile = (filePath: string) => {
+    if (total >= MAX_SHARED_TOTAL_CHARS) return;
+    const real = realpathOrNull(filePath);
+    if (!real || seen.has(real)) return;
+    seen.add(real);
+    const content = readBoundedText(filePath, MAX_SHARED_FILE_CHARS);
+    if (!content) return;
     const remaining = MAX_SHARED_TOTAL_CHARS - total;
     const trimmed = content.length <= remaining ? content : `${content.slice(0, remaining - 1)}…`;
-    sections.push(`[${label}]\n${trimmed}`);
+    sections.push(`[${filePath}]\n${trimmed}`);
     total += trimmed.length;
   };
 
-  const globalClaudePath = path.join(homeDir, ".claude", "CLAUDE.md");
-  appendSection(globalClaudePath, readBoundedText(globalClaudePath, MAX_SHARED_FILE_CHARS));
-
-  if (cwd?.trim()) {
-    const resolvedCwd = path.resolve(cwd);
-    const repoClaudePath = path.join(resolvedCwd, "CLAUDE.md");
-    appendSection(repoClaudePath, readBoundedText(repoClaudePath, MAX_SHARED_FILE_CHARS));
-
+  appendFile(path.join(homeDir, ".claude", "CLAUDE.md"));
+  if (resolvedCwd) {
+    appendFile(path.join(resolvedCwd, "CLAUDE.md"));
+    appendFile(path.join(resolvedCwd, "HANDOFF.md"));
+  }
+  appendFile(path.join(homeDir, "agents", "memoire", "MEMORY.md"));
+  if (resolvedCwd) {
     const slug = encodeClaudeProjectSlug(resolvedCwd);
-    const memoryDir = path.join(homeDir, ".claude", "projects", slug, "memory");
-    const memoryIndexPath = path.join(memoryDir, "MEMORY.md");
-    appendSection(memoryIndexPath, readBoundedText(memoryIndexPath, MAX_SHARED_FILE_CHARS));
+    appendFile(path.join(homeDir, ".claude", "projects", slug, "memory", "MEMORY.md"));
   }
 
   if (sections.length === 0) return null;
   return [
-    "Shared Claude Code rules & persistent memory for this workspace (read linked topic .md files in the same memory folder if needed):",
+    "Shared rules, handoff and persistent memory for this workspace (read linked topic .md files in the same memory folder if needed):",
     ...sections,
   ].join("\n\n");
 }
