@@ -16,7 +16,22 @@ Tout est poussé sur `main`. APK installé sur le Magic V6 le 29/11 à 00:45 (in
 - `c13325899` + config : **les sessions reçoivent le MCP `paseo`.** Cause : sans clé `daemon.mcp.injectIntoAgents` dans `~/.paseo/config.json`, `config.ts` lisait `false` (bootstrap, Réglages et onboarding lisent « absent = activé ») ; le daemon ne fixait jamais l'URL MCP. Le 29/11 : `paseo daemon config set daemon.mcp.injectIntoAgents true` + `paseo daemon reload` (sauvegarde `config.json.bak-avant-mcp-inject`), sans redémarrage ; défaut aligné sur « activé » dans le code (effectif au prochain build + redémarrage). Vérifié : nouvelle session Claude = 43 outils `mcp__paseo__*` ; une session déjà chargée les reçoit après `paseo agent reload <id>`. La livraison Claude (`initialize`) marche, y compris en reprise (vérifié via le SDK et le client Claude de Paseo). Antigravity non vérifié : quota agy épuisé (reset ~94 h le 29/11).
 - `fd054b8f3` : **mains libres** (demande de Julien le 29/11, push-to-talk retiré du panneau) : à la connexion, micro ouvert en continu (`vad: true`), le serveur détecte les phrases et coupe sa réponse si Julien parle par-dessus (`input.speech_started` → l'app arrête la lecture et jette l'audio de la réponse coupée jusqu'à `input.speech_stopped`). Bouton « Micro ouvert / coupé ». APK installé le 29/11 à 14:40, **à valider à l'oreille**.
 
+- **Outils vocaux LFM3 corrigés (29/11, pas encore dans l'APK)** : résolution du nom dit en UNE session (`homelab/voice-session-resolver.ts`, tests à côté : titre puis dossier, casse/accents, alias de transcription « à ji code », « club exetera », « lia »…, id ou préfixe d'id, épinglée d'abord à nom égal, sinon `{ok:false, error, candidates}` sans rien faire). Les sessions viennent du store de l'app, tous hôtes et dossiers (`voice-session-directory.ts`).
+  - `send` avec session : `sendAgentMessage` du client daemon vers CET agent seul (`steer` si tour en cours), plus `/api/homelab/send`.
+  - `switch_session` : ouvre l'agent (`navigateToAgent`, onglet) via `openAgent` du contrôle de navigation ; `navigate {agentId, serverId}` marche aussi par App Control.
+  - `read_markdown` : envoie `cwd` + `file` (chemin absolu coupé, relatif ancré sur le dossier de la session affichée).
+  - `interrupt_session` : session nommée ou « l'agent / cette session » → `cancelAgent` ; sans session : coupe la parole si l'assistant parlait (barge-in ou lecture), sinon arrête l'agent affiché s'il tourne.
+  - `list_sessions` lit le store de l'app (tous dossiers, épinglées d'abord), `/team` en secours seulement.
+  - La session affichée (`activeAgentId` du snapshot) n'était jamais remplie : l'écran workspace focalisé la rapporte maintenant (`use-report-displayed-agent.ts`).
+- Daemon : `/api/homelab/send` respecte `agentId` (un seul agent, préfixe unique, 409 si ambigu, 404 sinon ; `homelab-send-target.ts` + test). **Effectif au prochain redémarrage du daemon 6767.**
+
 ## Ce qui reste
+
+- **APK à reconstruire et installer** pour les outils vocaux ci-dessus, puis tester sans parler (skill `test-vocal-sans-parler`) : `send` « montre », nom ambigu « écho », `switch_session`, `interrupt_session`.
+- Pas de confirmation orale avant `send` vers une autre session ni avant d'arrêter un agent (demandée par `idees-outils-vocaux.md` § Pièges) : à faire côté prompt/LoRA ou app.
+- `read_aloud` et le contexte LFM3 lisent `lastAssistantMsg` / `recentContextMessages` du bridge, que rien ne remplit en production (seuls les tests appellent `updateLastAssistantMessage`) : `read_aloud` répond « Aucun message » ; à brancher sur la timeline de l'agent affiché.
+- `summarize_session` passe encore par `/api/homelab/team`.
+- Vue `/api/homelab/team` (non modifiée) : dossier par défaut `miBand8` (`DEFAULT_REPO_DIR`), 3 sessions idle au plus, timeline OpenCode seulement. Le vocal ne s'en sert plus que en secours ; l'écran Équipe, si.
 
 - Lecture en 24 kHz (Julien veut comparer avec le 16 kHz) : le module natif `packages/expo-two-way-audio` crée l'AudioTrack à 16 kHz (même session que le micro et l'annulation d'écho) ; il faut une piste de lecture à 24 kHz dans le module natif, puis demander `audio_out_rate: 24000` (ou rien) côté client.
 
