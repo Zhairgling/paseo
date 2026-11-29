@@ -46,10 +46,16 @@ async function loadVoiceSessionCandidates(): Promise<VoiceSessionCandidate[]> {
 
 export async function resolveSpokenSession(query: string): Promise<VoiceSessionResolution> {
   const snap = getAppUiSnapshot();
-  return resolveVoiceSession(query, await loadVoiceSessionCandidates(), {
-    activeAgentId: snap.activeAgentId,
-    activeServerId: snap.activeServerId,
-  });
+  const context = { activeAgentId: snap.activeAgentId, activeServerId: snap.activeServerId };
+  const first = resolveVoiceSession(query, await loadVoiceSessionCandidates(), context);
+  if (first.kind !== "none") return first;
+  // The store may hold only the sessions of the screens opened so far (29/11 on the phone:
+  // « montre » not found while only « echo ui » was loaded): reload every directory and retry.
+  const runtime = getHostRuntimeStore();
+  await Promise.all(
+    runtime.getHosts().map((host) => runtime.refreshDirectories(host.serverId).catch(() => null)),
+  );
+  return resolveVoiceSession(query, listVoiceSessionCandidates(), context);
 }
 
 /** The session on screen, if the app shows one. */

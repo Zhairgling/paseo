@@ -695,6 +695,50 @@ export class Lfm3VoiceClient {
     }
   }
 
+  /**
+   * Test hook (App Control `lfm3.send_audio`): sends a recorded 16 kHz clip as if the microphone had
+   * heard it. Hands-free: 1 s of silence follows so the server VAD ends the utterance; otherwise the
+   * clip is committed like a push-to-talk turn.
+   */
+  sendAudioClip(pcm16kBase64: string): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      this.emit({ lastError: "Connecte d'abord le WebSocket LFM3." });
+      return;
+    }
+    const pcm = new Uint8Array(base64ToArrayBuffer(pcm16kBase64));
+    const chunkBytes = 16_000 * 2 * 0.1;
+    const send = (bytes: Uint8Array) =>
+      this.ws?.send(
+        JSON.stringify({ type: "input.audio.chunk", pcm_16k_base64: uint8ToBase64(bytes) }),
+      );
+    this.turnStartMs = Date.now();
+    this.lastUtterance = "(audio_test)";
+    for (let i = 0; i < pcm.length; i += chunkBytes) send(pcm.subarray(i, i + chunkBytes));
+    if (this.state.handsFree) {
+      const silence = new Uint8Array(chunkBytes);
+      for (let i = 0; i < 10; i += 1) send(silence);
+      return;
+    }
+    this.emit({ isGenerating: true, streamingText: "" });
+    this.ws.send(JSON.stringify({ type: "input.audio.commit" }));
+  }
+
+  /** Test hook (App Control `lfm3.state`): what the panel shows, in a compact form. */
+  getTestSnapshot(): Record<string, unknown> {
+    const s = this.state;
+    return {
+      connectionState: s.connectionState,
+      modelLabel: s.modelLabel,
+      handsFree: s.handsFree,
+      userSpeaking: s.userSpeaking,
+      isGenerating: s.isGenerating,
+      reply: s.streamingText,
+      lastError: s.lastError,
+      metrics: s.metrics,
+      tools: s.toolLogs.slice(-5),
+    };
+  }
+
   sendTextPrompt(text: string): void {
     const clean = text.trim();
     if (!clean) return;

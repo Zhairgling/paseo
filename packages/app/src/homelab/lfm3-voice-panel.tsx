@@ -36,6 +36,8 @@ export function Lfm3VoicePanel({ target }: { target: DaemonHttpTarget }): ReactE
       disconnect: () => client.disconnect(),
       sendText: (t) => client.sendTextPrompt(t),
       cancel: () => client.cancelResponse(),
+      sendAudio: (pcm) => client.sendAudioClip(pcm),
+      getState: () => client.getTestSnapshot(),
     });
     return () => {
       unreg();
