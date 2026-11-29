@@ -1,0 +1,45 @@
+# Fork ajucode : assistant vocal LFM3 et confort de l'app
+
+Session : « ajucode (reprise 54a367c1) », Claude. Côté serveur vocal : `~/Documents/GitHub/lfm3-audio-rust-poc/handoff/assistant-vocal.md`. Lis aussi `CLAUDE.md` (règles du dépôt).
+
+## Où on en est
+
+Tout est poussé sur `main`. APK installé sur le Magic V6 le 29/11 à 00:45 (inclut tout jusqu'à `772eb66ba`).
+
+- `907f3bea8` : un id app-control par appareil. `paseo-android-pnm-n49` = Magic V6 ; la tablette (ancien APK) s'annonce `paseo-android`.
+- `990b80df9` : segments audio LFM3 mis en file sans attendre la lecture (14,3 s d'un seul tenant, vérifié sur le téléphone).
+- `df65410da` : micro libéré à la déconnexion LFM3.
+- `1976d4924` + `ee0ec4808` : audio dans les réponses. Un chemin audio (`.wav/.mp3/.ogg/.m4a/.flac`) cité dans une réponse terminée a un mini-lecteur sous la réponse ; toucher le chemin le joue sur place. Validé à l'oreille par Julien le 29/11.
+- `772eb66ba` : git masqué (`packages/app/src/homelab/fork-features.ts`, `FORK_GIT_UI_ENABLED = false`). Le panneau de droite ne garde que « Fichiers » (vérifié par capture sur le téléphone).
+- `95e8e2bd0` : `paseo run --cwd` respecté quand la CLI est lancée depuis un agent ou un terminal de workspace (tests `packages/cli/src/commands/agent/run.test.ts`). La CLI installée (`~/.local/lib/node_modules/@getpaseo/cli`, 0.17.4) a reçu le même patch à la main (sauvegarde `run.js.bak-avant-fix-cwd`), écrasé à la prochaine réinstallation. Pas testé en lançant une vraie session.
+- `2f0dff17e` : contexte des sessions Antigravity sans doublon (realpath contre les `GEMINI.md`/`AGENTS.md` qu'agy charge) + `HANDOFF.md` du dépôt + index `~/agents/memoire/MEMORY.md`. **Effectif seulement après redémarrage du daemon 6767.** Note : le plugin lit encore `HANDOFF.md` racine, qui n'est plus qu'un sommaire ; à étendre aux fichiers `handoff/*.md` si utile.
+
+## Ce qui reste
+
+- Son LFM3 dans l'app : `playPcm16` rééchantillonne 24→16 kHz sans filtre (grain) et joue en `USAGE_VOICE_COMMUNICATION` ; le client attend jusqu'à 8 s d'audio ou la fin (`MAX_BUFFERED_AUDIO_BYTES`), donc délai ressenti ≈ temps total (mesuré côté serveur : médiane ≈ 3 s). Lecture en flux à faire.
+- Écran « Nouvelle session » sans jargon workspace (demandé le 29/11) : `/new` (`packages/app/src/app/new.tsx` → `screens/new-workspace-screen`) s'intitule « Nouvel espace de travail » et propose Isolation (répertoire / nouveau worktree / worktree existant), réf. de départ (branches, PR) et projet (`newWorkspace.*` dans `i18n/resources/fr.ts`). Cible : dossier + fournisseur/modèle + message ; masquer isolation/worktree/branches avec `fork-features.ts` ; « espace de travail » → « session »/« dossier ». Regarder aussi le réglage de barre latérale « arborescence Projets/Workspaces ».
+- `point_on_screen` : l'app renvoie seulement la cible, rien n'est dessiné.
+
+## Décisions de Julien
+
+- Pas de git dans le fork ; le panneau de droite sert aux fichiers et aux MD.
+- Pour lui faire écouter un son : fichier dans le workspace, chemin cité dans la réponse.
+- Antigravity reste en « Full access » par défaut (29/11) : ne pas changer `autoAcceptMode.default`.
+- Daemon 6767 : attendre avant de redémarrer, sauf urgence. `agents.resumeOnStartup` (config daemon, défaut false, non réglé) relancerait les sessions seules : à lui proposer avant le prochain redémarrage.
+
+## Pièges
+
+- Une commande app-control vers un appareil hors ligne reste en file indéfiniment : la vider avec `GET /api/homelab/app-control/commands/poll?deviceId=…` puis poster un résultat.
+- `expo-audio` : `useAudioPlayerStatus` garde l'état de l'ancien lecteur quand la source change ; donner une `key` par URL.
+- Les tests du store de layout supposent « Changes » dans l'explorateur par défaut : masquer git côté écran, pas dans le store.
+- Téléphone en veille et verrouillé : `KEYCODE_WAKEUP` ne suffit pas ; ne pas forcer, remettre `svc power stayon false` (réglage d'origine : stayon 0, screen_off_timeout 600000 le 29/11).
+
+## Comment tester
+
+- Skills `~/agents/skills/ajucode-apk-telephone` (APK sur le Mac + install adb) et `test-vocal-sans-parler` (App Control).
+- Tests ciblés : `npx vitest run <fichier>` depuis le package ; puis typecheck + lint (le hook pre-commit refait format/lint/typecheck).
+- Ouvrir sur le téléphone : `navigate` avec `route` `/h/<serverId>/workspace/<workspaceId>?open=file:<chemin base64url>` ou `?open=agent:<agentId>`.
+
+## En cours / non commité
+
+Rien.
