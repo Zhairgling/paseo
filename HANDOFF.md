@@ -24,6 +24,7 @@ Fork homelab de Paseo pour Julien. Lis aussi `CLAUDE.md` (règles du dépôt) et
 
 - Son LFM3 dans l'app : `playPcm16` rééchantillonne 24→16 kHz par interpolation linéaire sans filtre (grain audible) et joue en `USAGE_VOICE_COMMUNICATION` ; le client attend jusqu'à 8 s d'audio avant de jouer (`MAX_BUFFERED_AUDIO_BYTES`), ce qui annule la latence serveur.
 - `point_on_screen` : l'app renvoie seulement la cible, rien n'est dessiné.
+- **Écran « Nouvelle session » sans jargon workspace** (demandé par Julien le 29/11) : il raisonne en dossiers, pas en workspaces/projets/worktrees. Aujourd'hui `/new` (`packages/app/src/app/new.tsx` → `screens/new-workspace-screen`) s'intitule « Nouvel espace de travail » et propose Isolation (répertoire du projet / nouveau worktree / worktree existant), réf. de départ (branches, PR) et projet (textes `newWorkspace.*` dans `i18n/resources/fr.ts`). Cible : choisir un dossier, le fournisseur/modèle et le message, rien d'autre ; masquer isolation/worktree/branches avec le même interrupteur que git (`fork-features.ts`), et renommer « espace de travail » en « session »/« dossier » dans le fork.
 
 **Tester**
 
