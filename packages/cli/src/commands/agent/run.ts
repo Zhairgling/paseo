@@ -541,8 +541,10 @@ export async function resolveExistingRunWorkspace(
 //   3. $PASEO_WORKSPACE_ID         -> exported by workspace terminals
 //   4. --new-workspace <kind>      -> mint a new workspace explicitly
 //   5. bare run                    -> mint a new local-backed workspace for cwd
-async function resolveRunWorkspace(
-  client: ConnectedDaemonClient,
+// An explicit --cwd skips 2 and 3: the caller's or the terminal's workspace has its own directory,
+// and the daemon runs the agent there, so the requested directory would be silently dropped.
+export async function resolveRunWorkspace(
+  client: RunWorkspaceLookupClient & Pick<ConnectedDaemonClient, "createWorkspace">,
   options: AgentRunOptions,
   cwd: string,
   callerAgentId: string | undefined,
@@ -554,11 +556,13 @@ async function resolveRunWorkspace(
     return resolveExistingRunWorkspace(client, explicit);
   }
 
-  if (!newWorkspace && callerAgentId) {
+  const explicitCwd = Boolean(options.cwd?.trim());
+  if (!newWorkspace && callerAgentId && !explicitCwd) {
     return { cwd };
   }
 
-  const ambientWorkspaceId = newWorkspace ? undefined : process.env.PASEO_WORKSPACE_ID?.trim();
+  const ambientWorkspaceId =
+    newWorkspace || explicitCwd ? undefined : process.env.PASEO_WORKSPACE_ID?.trim();
   if (ambientWorkspaceId) {
     console.error(`Using workspace ${ambientWorkspaceId}`);
     return resolveExistingRunWorkspace(client, ambientWorkspaceId);

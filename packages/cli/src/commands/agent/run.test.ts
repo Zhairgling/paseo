@@ -3,6 +3,7 @@ import { DaemonConnectionError } from "@getpaseo/client/internal/daemon-client";
 import { resolveCallerAgentId as resolveRunCallerAgentId } from "../../utils/caller-agent.js";
 import {
   resolveExistingRunWorkspace,
+  resolveRunWorkspace,
   runRunCommand,
   waitsForFinish,
   type AgentRunOptions,
@@ -99,6 +100,60 @@ describe("existing run workspace resolution", () => {
         message: "Workspace not found: missing",
       },
     );
+  });
+});
+
+describe("run workspace for an explicit --cwd", () => {
+  const originalWorkspaceId = process.env.PASEO_WORKSPACE_ID;
+  afterEach(() => {
+    if (originalWorkspaceId === undefined) delete process.env.PASEO_WORKSPACE_ID;
+    else process.env.PASEO_WORKSPACE_ID = originalWorkspaceId;
+  });
+
+  function daemonMintingWorkspaces() {
+    return {
+      fetchWorkspaces: vi.fn().mockResolvedValue({
+        entries: [{ id: "terminal-ws", workspaceDirectory: "/home/me" }],
+        pageInfo: { nextCursor: null },
+      }),
+      createWorkspace: vi.fn(async ({ source }: { source: { path?: string } }) => ({
+        workspace: { id: "repo-ws", name: "repo", workspaceDirectory: source.path },
+      })),
+    };
+  }
+
+  it("leaves a caller agent's run in the caller's workspace without --cwd", async () => {
+    const daemon = daemonMintingWorkspaces();
+    await expect(
+      resolveRunWorkspace(daemon as never, { daemonTarget }, "/home/me", "parent-agent"),
+    ).resolves.toEqual({ cwd: "/home/me" });
+    expect(daemon.createWorkspace).not.toHaveBeenCalled();
+  });
+
+  it("runs a caller agent's run in the --cwd directory, not the caller's workspace", async () => {
+    const daemon = daemonMintingWorkspaces();
+    await expect(
+      resolveRunWorkspace(
+        daemon as never,
+        { daemonTarget, cwd: "/home/me/repo" },
+        "/home/me/repo",
+        "parent-agent",
+      ),
+    ).resolves.toEqual({ id: "repo-ws", cwd: "/home/me/repo" });
+  });
+
+  it("prefers --cwd over the workspace exported to a terminal", async () => {
+    process.env.PASEO_WORKSPACE_ID = "terminal-ws";
+    const daemon = daemonMintingWorkspaces();
+    await expect(
+      resolveRunWorkspace(
+        daemon as never,
+        { daemonTarget, cwd: "/home/me/repo" },
+        "/home/me/repo",
+        undefined,
+      ),
+    ).resolves.toEqual({ id: "repo-ws", cwd: "/home/me/repo" });
+    expect(daemon.fetchWorkspaces).not.toHaveBeenCalled();
   });
 });
 
