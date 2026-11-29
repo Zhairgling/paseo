@@ -25,17 +25,26 @@ export function summarizeDisplayedConversation(
     ...(session.agentStreamTail.get(agentId) ?? []),
     ...(session.agentStreamHead.get(agentId) ?? []),
   ];
-  let last: DisplayedConversation["last"] = null;
   const recent: RecentContextMessage[] = [];
   for (let i = items.length - 1; i >= 0 && recent.length < RECENT_COUNT; i -= 1) {
     const item = items[i];
     if (item.kind !== "assistant_message" && item.kind !== "user_message") continue;
     const text = item.text.trim();
     if (!text) continue;
-    const role = item.kind === "assistant_message" ? "assistant" : "user";
-    if (role === "assistant" && !last) last = { id: item.id, text };
-    recent.unshift({ role, text });
+    recent.unshift({ role: item.kind === "assistant_message" ? "assistant" : "user", text });
   }
+  // « Le dernier message » is everything the agent wrote since Julien's last message: a turn is cut
+  // into several assistant items by tool calls, and the last item alone was often one line (29/11).
+  const turnTexts: string[] = [];
+  let lastId: string | null = null;
+  for (let i = items.length - 1; i >= 0; i -= 1) {
+    const item = items[i];
+    if (item.kind === "user_message") break;
+    if (item.kind !== "assistant_message" || !item.text.trim()) continue;
+    lastId ??= item.id;
+    turnTexts.unshift(item.text.trim());
+  }
+  const last = lastId ? { id: lastId, text: turnTexts.join("\n\n") } : null;
   return { last, recent };
 }
 
