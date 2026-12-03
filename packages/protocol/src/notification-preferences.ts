@@ -51,6 +51,9 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   },
 };
 
+/** Plugin id of homelab pings: an agent asking to notify Julien (`POST /api/homelab/notify`). */
+export const HOMELAB_AGENT_PING_PLUGIN_ID = "homelab.agent-ping";
+
 export type NotificationKind =
   | { kind: "agent"; reason: "permission" | "error" | "finished" }
   | { kind: "terminal"; reason: "needs_input" | "finished" }

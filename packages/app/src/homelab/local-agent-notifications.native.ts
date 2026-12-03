@@ -16,6 +16,8 @@ import { getHostRuntimeStore, useHosts } from "@/runtime/host-runtime";
 import { useSessionStore, type Agent, type SessionState } from "@/stores/session-store";
 import type { StreamItem } from "@/types/stream";
 import type { AgentPermissionRequest } from "@getpaseo/protocol/agent-types";
+import type { SessionOutboundMessage } from "@getpaseo/protocol/messages";
+import { HOMELAB_AGENT_PING_PLUGIN_ID } from "@getpaseo/protocol/notification-preferences";
 
 const PERMISSION_CATEGORY_ID = "paseo_permission";
 const REPLY_CATEGORY_ID = "paseo_reply";
@@ -90,8 +92,19 @@ async function sendQuickReply(serverId: string, agentId: string, text: string): 
   const trimmed = text.trim();
   if (!trimmed) return;
   const client = getHostRuntimeStore().getClient(serverId);
-  if (!client) return;
-  await client.sendMessage(agentId, trimmed);
+  if (client) {
+    try {
+      await client.sendMessage(agentId, trimmed);
+      return;
+    } catch {
+      // Fallback to Homelab HTTP endpoint below.
+    }
+  }
+  const target = resolveHomelabDaemonTarget(getHostRuntimeStore().getHosts());
+  await homelabFetchJson(target, "/api/homelab/send", {
+    method: "POST",
+    body: { agentId, prompt: trimmed },
+  });
 }
 
 function findLatestAssistantText(items: readonly StreamItem[] | undefined): string | null {
@@ -183,6 +196,51 @@ function notifyFinishedTurn(
       workspaceId,
       agentId: agent.id,
     },
+  });
+}
+
+type PluginNotificationPayload = Extract<
+  SessionOutboundMessage,
+  { type: "plugin.notification" }
+>["payload"];
+
+/**
+ * The fork has no remote push, so plugin notifications are shown locally. Homelab agent pings
+ * (`POST /api/homelab/notify`) always show, with the inline reply going back to the agent.
+ */
+export function notifyPluginNotification(
+  serverId: string,
+  payload: PluginNotificationPayload,
+): void {
+  const isAgentPing = payload.pluginId === HOMELAB_AGENT_PING_PLUGIN_ID;
+  if (!isAgentPing && !payload.shouldNotify) return;
+
+  const agentId = typeof payload.data?.agentId === "string" ? payload.data.agentId : "";
+  const agent = agentId
+    ? useSessionStore.getState().sessions[serverId]?.agents.get(agentId)
+    : undefined;
+  const data: Record<string, string> = agentId
+    ? {
+        kind: "agent",
+        serverId,
+        agentId,
+        ...(agent?.workspaceId ? { workspaceId: agent.workspaceId } : {}),
+      }
+    : {
+        kind: "plugin",
+        serverId,
+        pluginId: payload.pluginId,
+        notificationId: payload.notificationId,
+      };
+
+  scheduleAgentNotification({
+    identifier: `plugin:${payload.notificationId}`,
+    title: payload.title,
+    subtitle: agent?.title?.trim() ?? "",
+    body: payload.body,
+    color: "#E8A85A",
+    categoryIdentifier: agentId ? REPLY_CATEGORY_ID : undefined,
+    data,
   });
 }
 

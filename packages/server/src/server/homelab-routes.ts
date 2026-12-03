@@ -732,10 +732,37 @@ async function sendToOneAgent(
 
 export function registerHomelabRoutes(
   app: Express,
-  deps: { paseoHome: string; serverId?: string; logger: Pick<Logger, "info" | "warn" | "error"> },
+  deps: {
+    paseoHome: string;
+    serverId?: string;
+    logger: Pick<Logger, "info" | "warn" | "error">;
+    /** Number of connected apps that received the ping, or null while the WebSocket server is not up. */
+    sendAgentPing?: (input: { agentId?: string; title: string; body: string }) => number | null;
+  },
 ): void {
   const { paseoHome, logger } = deps;
   const localServerId = deps.serverId ?? getOrCreateServerId(paseoHome);
+
+  app.post("/api/homelab/notify", (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as { agentId?: unknown; title?: unknown; body?: unknown };
+    const title = typeof body.title === "string" ? body.title.trim().slice(0, 160) : "";
+    const text = typeof body.body === "string" ? body.body.trim().slice(0, 500) : "";
+    const agentId = typeof body.agentId === "string" ? body.agentId.trim() : "";
+    if (!title) {
+      res.status(400).json({ ok: false, error: "title est requis" });
+      return;
+    }
+    const recipients = deps.sendAgentPing?.({
+      ...(agentId ? { agentId } : {}),
+      title,
+      body: text,
+    });
+    if (recipients === null || recipients === undefined) {
+      res.status(503).json({ ok: false, error: "Serveur WebSocket indisponible" });
+      return;
+    }
+    res.json({ ok: true, recipients });
+  });
 
   app.get("/api/homelab/pins", (_req: Request, res: Response) => {
     void (async () => {

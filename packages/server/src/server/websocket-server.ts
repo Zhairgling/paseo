@@ -3317,6 +3317,20 @@ export class VoiceAssistantWebSocketServer {
       else this.sendToClient(ws, message);
     }
   }
+
+  /** Apps (not plugin sockets) subscribed to plugin notifications. */
+  public countPluginNotificationClients(): number {
+    let count = 0;
+    for (const [ws, connection] of this.sessions) {
+      if (
+        !this.pluginSocketIds.has(ws) &&
+        connection.session.wantsSourceEvent(ws, "plugin.notification")
+      ) {
+        count += 1;
+      }
+    }
+    return count;
+  }
 }
 
 interface SocketRequestMetadata {

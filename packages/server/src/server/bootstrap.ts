@@ -10,6 +10,7 @@ import {
 } from "./agent/finish-subscriptions/index.js";
 import { createWorkspaceRuntimeStore } from "./workspace-runtime-store/index.js";
 import type { PluginRegistries } from "@getpaseo/protocol/plugin-registry";
+import { HOMELAB_AGENT_PING_PLUGIN_ID } from "@getpaseo/protocol/notification-preferences";
 import { describeHookWorkspace } from "./plugins/lifecycle/index.js";
 import express from "express";
 import { createServer as createHTTPServer, type IncomingMessage, type ServerResponse } from "http";
@@ -912,7 +913,22 @@ export async function createPaseoDaemon(
   });
 
   // Homelab Multi-GPU, Iris mode & Unified Team API
-  registerHomelabRoutes(app, { paseoHome: config.paseoHome, serverId, logger });
+  registerHomelabRoutes(app, {
+    paseoHome: config.paseoHome,
+    serverId,
+    logger,
+    sendAgentPing: ({ agentId, title, body }) => {
+      if (!wsServer) return null;
+      wsServer.sendPluginNotification({
+        pluginId: HOMELAB_AGENT_PING_PLUGIN_ID,
+        notificationId: randomUUID(),
+        title,
+        body,
+        ...(agentId ? { open: { type: "agent", agentId }, data: { agentId } } : {}),
+      });
+      return wsServer.countPluginNotificationClients();
+    },
+  });
 
   const httpServer = createHTTPServer(app);
   const listeners = createDaemonListeners({

@@ -37,6 +37,7 @@ import {
   useSessionStore,
 } from "@/stores/session-store";
 import { sendOsNotification } from "@/utils/os-notifications";
+import { notifyPluginNotification } from "@/homelab/local-agent-notifications";
 import { getIsAppVisible } from "@/utils/app-visibility";
 import {
   getInitKey,
@@ -598,11 +599,10 @@ function SessionProviderInternal({ children, serverId, client }: SessionProvider
   ]);
 
   useEffect(() => {
-    // Native apps receive plugin alerts via remote push only (`sendOsNotification` is a no-op
-    // on native). Subscribing on native would mark the phone as the active in-app recipient and
-    // suppress its own Expo push without rendering anything in-app.
+    // The fork has no remote push: native shows plugin alerts as local notifications
+    // (`notifyPluginNotification`), including homelab agent pings with an inline reply.
     // COMPAT(pluginNotifications): added in v0.18.0, remove gate after 2027-06-01.
-    if (isNative || !supportsPluginNotifications) {
+    if (!supportsPluginNotifications) {
       return;
     }
     const pluginNotificationsFeed = client.observeEvents(["plugin.notification"], {
@@ -612,6 +612,10 @@ function SessionProviderInternal({ children, serverId, client }: SessionProvider
       snapshot: () => {},
       update: (message) => {
         if (message.type !== "plugin.notification") {
+          return;
+        }
+        if (isNative) {
+          notifyPluginNotification(serverId, message.payload);
           return;
         }
         deliverPluginOsNotification({
