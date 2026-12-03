@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  maskSecrets,
   nextSpokenPage,
   speakMarkdownTables,
   toReadAloudOutput,
@@ -73,5 +74,43 @@ describe("toReadAloudOutput", () => {
     expect(out.pages.length).toBeGreaterThan(2);
     expect(out.pages.join(" ")).toBe(long);
     expect(out.message).toBe(out.pages[0]);
+  });
+});
+
+describe("maskSecrets", () => {
+  const MASK = "(secret masqué)";
+
+  it.each([
+    ["mot de passe : hunter2!", `mot de passe : ${MASK}`],
+    ["password=Sup3rS3cret", `password=${MASK}`],
+    ["export API_KEY=abcd1234efgh", `export API_KEY=${MASK}`],
+    ["Authorization: Bearer abc.def.ghi123", `Authorization: ${MASK}`],
+    ["curl -H 'Authorization: Basic dXNlcjpwYXNz'", `curl -H 'Authorization: ${MASK}'`],
+    ["https://julien:motdepasse@example.com/x", `https://${MASK}@example.com/x`],
+    ["echo monmdp | sudo -S dnf update", `echo ${MASK} | sudo -S dnf update`],
+    ["token ghp_abcdefghijklmnopqrstuvwxyz0123456789", `token ${MASK}`],
+    ["clé sk-ant-api03-abcdefghijklmnopqrstuv", `clé ${MASK}`],
+    ["sha " + "a1b2c3d4".repeat(8), `sha ${MASK}`],
+    ["blob QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo0MTIzNDU2Nzg5", `blob ${MASK}`],
+  ])("masks %s", (input, expected) => {
+    expect(maskSecrets(input)).toBe(expected);
+  });
+
+  it("masks a private key block", () => {
+    expect(
+      maskSecrets("-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----"),
+    ).toBe(MASK);
+  });
+
+  it("leaves normal reading alone", () => {
+    const text =
+      "Commit 95e8e2bd0 poussé, 14,3 s, port 6767, voir packages/app/src/homelab/spoken-text.ts et https://example.com/a/b, id 5a869a2f-1111.";
+    expect(maskSecrets(text)).toBe(text);
+  });
+
+  it("is applied before reading, code blocks included", () => {
+    const { message } = toSpokenMessage("Voici :\n```\nexport TOKEN=abcdef123456\n```");
+    expect(message).not.toContain("abcdef123456");
+    expect(toSpokenMessage("Le mot de passe est hunter2x.").message).toContain(MASK);
   });
 });

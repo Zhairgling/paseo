@@ -15,7 +15,12 @@ import {
   resolveSpokenSession,
   sendToVoiceSession,
 } from "./voice-session-directory";
-import { describeUnresolved, summarizeVoiceSession } from "./voice-session-resolver";
+import { checkConfirmation, confirmationRequest } from "./voice-confirmation";
+import {
+  describeUnresolved,
+  summarizeVoiceSession,
+  type VoiceSessionCandidate,
+} from "./voice-session-resolver";
 import { trackUsageEvent } from "./usage-stats";
 
 export const DEFAULT_LFM3_WS_URL = "ws://100.67.68.24:18765";
@@ -166,7 +171,10 @@ async function runSwitchSessionTool(
   return { ...res, session: summarizeVoiceSession(session) };
 }
 
-async function runSendTool(args: Record<string, unknown>): Promise<Record<string, unknown>> {
+async function runSendTool(
+  args: Record<string, unknown>,
+  context: Lfm3ToolContext,
+): Promise<Record<string, unknown>> {
   const message = String(args.text ?? args.message ?? "").trim();
   const query = spokenSessionQuery(args);
   if (!message) return { ok: false, error: "message vide" };
@@ -181,6 +189,16 @@ async function runSendTool(args: Record<string, unknown>): Promise<Record<string
   // One agent or nothing: /api/homelab/send used to broadcast to every running agent.
   const resolution = await resolveSpokenSession(query);
   if (resolution.kind !== "match") return describeUnresolved(query, resolution);
+  const displayedId = getDisplayedVoiceSession()?.id;
+  if (resolution.session.id !== displayedId) {
+    const key = `send\u0000${resolution.session.id}\u0000${message}`;
+    if (checkConfirmation(key, context.turn ?? 0) === "ask") {
+      const preview = message.length > 160 ? `${message.slice(0, 160)}…` : message;
+      return confirmationRequest(
+        `Envoyer « ${preview} » à la session ${resolution.session.title} ?`,
+      );
+    }
+  }
   await sendToVoiceSession(resolution.session, message);
   return { ok: true, delivered: true, session: summarizeVoiceSession(resolution.session) };
 }
@@ -188,6 +206,8 @@ async function runSendTool(args: Record<string, unknown>): Promise<Record<string
 export interface Lfm3ToolContext {
   /** The assistant was talking (its reply or a read-aloud) when the user spoke. */
   assistantSpeaking?: boolean;
+  /** Counter of user turns, for spoken confirmations (see voice-confirmation.ts). */
+  turn?: number;
 }
 
 /**
@@ -208,13 +228,23 @@ async function runInterruptTool(
     if (!displayed || displayed.status !== "running") {
       return { ok: true, stopped: "speech", note: "Aucun agent en cours sur cet écran" };
     }
+    if (needsStopConfirmation(displayed, context)) {
+      return confirmationRequest(`Arrêter l'agent de la session ${displayed.title} ?`);
+    }
     await interruptVoiceSession(displayed);
     return { ok: true, stopped: "agent", session: summarizeVoiceSession(displayed) };
   }
   const resolution = await resolveSpokenSession(query);
   if (resolution.kind !== "match") return describeUnresolved(query, resolution);
+  if (needsStopConfirmation(resolution.session, context)) {
+    return confirmationRequest(`Arrêter l'agent de la session ${resolution.session.title} ?`);
+  }
   await interruptVoiceSession(resolution.session);
   return { ok: true, stopped: "agent", session: summarizeVoiceSession(resolution.session) };
+}
+
+function needsStopConfirmation(session: VoiceSessionCandidate, context: Lfm3ToolContext): boolean {
+  return checkConfirmation(`interrupt\u0000${session.id}`, context.turn ?? 0) === "ask";
 }
 
 // Engines without streamPcm16 (web) play whole sources: the server generates ~5x faster than real
@@ -349,7 +379,7 @@ export async function executeLfm3PaseoTool(
       return runScreenTool(name, args);
     case "send":
     case "send_message":
-      return runSendTool(args);
+      return runSendTool(args, context);
     case "read_aloud":
       return runReadAloudTool();
     case "interrupt_session":
@@ -372,6 +402,8 @@ export class Lfm3VoiceClient {
   private unsubContext: (() => void) | null = null;
   private lastAgentKey = "";
   private lastUtterance = "";
+  /** Bumped whenever Julien starts speaking or types: spoken confirmations need a later turn. */
+  private userTurn = 0;
   private turnStartMs = 0;
   private playbackQueue: Promise<void> = Promise.resolve();
   private pendingAudioChunks: Uint8Array[] = [];
@@ -597,6 +629,7 @@ export class Lfm3VoiceClient {
     const output = await executeLfm3PaseoTool(this.target, name, args, this.lastUtterance, {
       // Not isPlaying() now: this reply's own preamble may already be playing.
       assistantSpeaking: this.spokeOverAssistant,
+      turn: this.userTurn,
     }).catch((err: unknown) => ({
       ok: false,
       error: err instanceof Error ? err.message : "Erreur exécution outil",
@@ -634,6 +667,7 @@ export class Lfm3VoiceClient {
       case "input.speech_started":
         // The user talks: whatever plays or is still on its way belongs to the previous reply.
         this.dropAudio = true;
+        this.userTurn += 1;
         this.spokeOverAssistant = Boolean(this.audio?.isPlaying());
         this.stopPlayback();
         this.emit({ userSpeaking: true, isGenerating: false, streamingText: "" });
@@ -702,6 +736,7 @@ export class Lfm3VoiceClient {
     }
     this.turnStartMs = Date.now();
     this.lastUtterance = "(audio_ptt)";
+    this.userTurn += 1;
     this.emit({ isCapturing: false, isGenerating: true, streamingText: "" });
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify({ type: "input.audio.commit" }));
@@ -726,6 +761,7 @@ export class Lfm3VoiceClient {
       );
     this.turnStartMs = Date.now();
     this.lastUtterance = "(audio_test)";
+    this.userTurn += 1;
     for (let i = 0; i < pcm.length; i += chunkBytes) send(pcm.subarray(i, i + chunkBytes));
     if (more) return;
     if (this.state.handsFree) {
@@ -762,6 +798,7 @@ export class Lfm3VoiceClient {
     }
     this.turnStartMs = Date.now();
     this.lastUtterance = clean;
+    this.userTurn += 1;
     trackUsageEvent("lfm3.text_prompt", { source: "assistant_local" });
     this.emit({ isGenerating: true, streamingText: "", lastError: "" });
     this.ws.send(JSON.stringify({ type: "input.text", text: clean }));

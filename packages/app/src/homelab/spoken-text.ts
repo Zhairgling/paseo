@@ -50,9 +50,52 @@ export function toSpokenMessage(markdown: string): { message: string; truncated:
   return { message: end > 200 ? head.slice(0, end + 1) : head.trim(), truncated: true };
 }
 
+const SECRET_MASK = "(secret masqué)";
+
+/**
+ * Masks what must never be read aloud (the voice assistant reads agent messages in a room, and
+ * transcripts hold dictated sudo passwords): private key blocks, auth headers, URL credentials,
+ * `key=value` / `key: value` secrets, `sudo -S`/`echo pw | sudo` passwords, well-known token
+ * prefixes and long base64/hex strings. Short ids, paths, numbers and git hashes are left alone.
+ */
+export function maskSecrets(text: string): string {
+  return text
+    .replace(
+      /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
+      SECRET_MASK,
+    )
+    .replace(/\b(Authorization\s*:\s*)(?:Bearer|Basic|Token)\s+[^\s'"]+/gi, `$1${SECRET_MASK}`)
+    .replace(/\b(Authorization\s*:\s*)(?!\(secret)[^\s'"]+/gi, `$1${SECRET_MASK}`)
+    .replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]{8,}/g, `$1 ${SECRET_MASK}`)
+    .replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/:@]+:[^\s/@]+@/gi, `$1${SECRET_MASK}@`)
+    .replace(
+      /\b(echo|printf)\s+(['"]?)[^\s|'"]+\2\s*\|\s*sudo\s+-S\b/gi,
+      `$1 ${SECRET_MASK} | sudo -S`,
+    )
+    .replace(/\bsudo\s+(?:-S\s+)?-p\s*\S+\s+\S+/gi, "sudo")
+    .replace(
+      /\b((?:mot de passe|mdp|password|passwd|pwd|passphrase|secret|token|jeton|api[ _-]?key|clé api|cle api|access[ _-]?key|private[ _-]?key|client[ _-]?secret)\s*(?:[:=]|est|is|:\s*)\s*)(['"]?)[^\s'",;]{3,}\2/gi,
+      `$1${SECRET_MASK}`,
+    )
+    .replace(
+      /\b(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})/g,
+      SECRET_MASK,
+    )
+    .replace(/\b[0-9a-fA-F]{40,}\b/g, SECRET_MASK)
+    .replace(/(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{40,}={0,2}(?![A-Za-z0-9+/=_-])/g, (m) =>
+      /[A-Za-z]/.test(m) &&
+      /[0-9]/.test(m) &&
+      !m.includes("/") &&
+      !m.includes("-") &&
+      !m.includes("_")
+        ? SECRET_MASK
+        : m,
+    );
+}
+
 /** The whole message as plain speakable text (no length cut). */
 export function toSpokenPlain(markdown: string): string {
-  return speakMarkdownTables(markdown)
+  return maskSecrets(speakMarkdownTables(markdown))
     .replace(/```[\s\S]*?```/g, " (bloc de code) ")
     .replace(/`([^`]*)`/g, "$1")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")

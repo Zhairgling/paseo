@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { clearPendingConfirmation } from "./voice-confirmation";
 import { executeLfm3PaseoTool, splitMarkdownPath } from "./lfm3-voice-client";
 import * as appControl from "./app-control-bridge";
 import * as api from "./api";
@@ -26,6 +27,14 @@ function candidate(id: string, title: string, cwd: string): VoiceSessionCandidat
 const MONTRE = candidate("5a869a2f-1111", "Montre Core 5", "/home/j/Documents/GitHub/testMontre");
 const ECHO_FW = candidate("2f4ba691-4444", "Écho firmware", "/home/j/Documents/GitHub/echo-libre");
 const ECHO_UI = candidate("225c89c2-5555", "echo ui", "/home/j/Documents/GitHub/echo-libre");
+
+/** Calls a tool, then (for confirmed actions) repeats it in a later user turn. */
+async function callConfirmed(name: string, args: Record<string, unknown>) {
+  clearPendingConfirmation();
+  const first = await executeLfm3PaseoTool(TARGET, name, args, "", { turn: 1 });
+  expect(first).toMatchObject({ ok: false, needs_confirmation: true });
+  return executeLfm3PaseoTool(TARGET, name, args, "", { turn: 2 });
+}
 
 describe("lfm3-voice-client tool bridge", () => {
   it("lists sessions from homelab daemon and filters active agents", async () => {
@@ -113,7 +122,7 @@ describe("lfm3-voice-client tool bridge", () => {
     });
     const fetchSpy = vi.spyOn(api, "homelabFetchJson");
 
-    const res = await executeLfm3PaseoTool(TARGET, "send", {
+    const res = await callConfirmed("send", {
       session: "montre",
       text: "Continue en autonomie.",
     });
@@ -148,7 +157,7 @@ describe("lfm3-voice-client tool bridge", () => {
       .spyOn(appControl, "executeAppControlCommand")
       .mockResolvedValue({ ok: true, stopped: true, wasSpeaking: false });
 
-    const res = await executeLfm3PaseoTool(TARGET, "interrupt_session", { session_id: "montre" });
+    const res = await callConfirmed("interrupt_session", { session_id: "montre" });
 
     expect(directory.interruptVoiceSession).toHaveBeenCalledWith(MONTRE);
     expect(res).toMatchObject({ ok: true, stopped: "agent" });
@@ -169,7 +178,8 @@ describe("lfm3-voice-client tool bridge", () => {
     expect(directory.interruptVoiceSession).not.toHaveBeenCalled();
     expect(res).toMatchObject({ ok: true, stopped: "speech" });
 
-    const quiet = await executeLfm3PaseoTool(TARGET, "interrupt_session", {});
+    clearPendingConfirmation();
+    const quiet = await callConfirmed("interrupt_session", {});
     expect(directory.interruptVoiceSession).toHaveBeenCalledWith(MONTRE);
     expect(quiet).toMatchObject({ ok: true, stopped: "agent" });
     spy.mockRestore();
@@ -202,6 +212,105 @@ describe("lfm3-voice-client tool bridge", () => {
     expect(splitMarkdownPath({ path: "x.md", cwd: "~/repo" }, null)).toEqual({
       cwd: "~/repo",
       file: "x.md",
+    });
+  });
+
+  describe("spoken confirmation", () => {
+    const resolveMontre = () =>
+      vi.mocked(directory.resolveSpokenSession).mockResolvedValue({
+        kind: "match",
+        session: MONTRE,
+        via: "name",
+      });
+
+    it("asks first and does nothing when sending to another session", async () => {
+      resolveMontre();
+      vi.mocked(directory.getDisplayedVoiceSession).mockReturnValue(ECHO_UI);
+      vi.mocked(directory.sendToVoiceSession).mockClear();
+      clearPendingConfirmation();
+      const res = await executeLfm3PaseoTool(
+        TARGET,
+        "send",
+        { session: "montre", text: "Bonjour" },
+        "",
+        { turn: 1 },
+      );
+      expect(directory.sendToVoiceSession).not.toHaveBeenCalled();
+      expect(res).toMatchObject({
+        ok: false,
+        needs_confirmation: true,
+        summary: "Envoyer « Bonjour » à la session Montre Core 5 ?",
+      });
+    });
+
+    it("does not confirm on a retry within the same user turn", async () => {
+      resolveMontre();
+      vi.mocked(directory.getDisplayedVoiceSession).mockReturnValue(ECHO_UI);
+      vi.mocked(directory.sendToVoiceSession).mockClear();
+      clearPendingConfirmation();
+      const args = { session: "montre", text: "Bonjour" };
+      await executeLfm3PaseoTool(TARGET, "send", args, "", { turn: 4 });
+      const again = await executeLfm3PaseoTool(TARGET, "send", args, "", { turn: 4 });
+      expect(again.needs_confirmation).toBe(true);
+      expect(directory.sendToVoiceSession).not.toHaveBeenCalled();
+    });
+
+    it("does not confirm with other arguments", async () => {
+      resolveMontre();
+      vi.mocked(directory.getDisplayedVoiceSession).mockReturnValue(ECHO_UI);
+      vi.mocked(directory.sendToVoiceSession).mockClear();
+      clearPendingConfirmation();
+      await executeLfm3PaseoTool(TARGET, "send", { session: "montre", text: "A" }, "", { turn: 1 });
+      const other = await executeLfm3PaseoTool(
+        TARGET,
+        "send",
+        { session: "montre", text: "B" },
+        "",
+        { turn: 2 },
+      );
+      expect(other.needs_confirmation).toBe(true);
+      expect(directory.sendToVoiceSession).not.toHaveBeenCalled();
+    });
+
+    it("lets a send to the displayed session through without asking", async () => {
+      resolveMontre();
+      vi.mocked(directory.getDisplayedVoiceSession).mockReturnValue(MONTRE);
+      vi.mocked(directory.sendToVoiceSession).mockClear();
+      clearPendingConfirmation();
+      const res = await executeLfm3PaseoTool(
+        TARGET,
+        "send",
+        { session: "montre", text: "Bonjour" },
+        "",
+        { turn: 1 },
+      );
+      expect(res).toMatchObject({ ok: true, delivered: true });
+    });
+
+    it("keeps draft sans confirmation", async () => {
+      const spy = vi.spyOn(appControl, "executeAppControlCommand").mockResolvedValue({ ok: true });
+      const res = await executeLfm3PaseoTool(TARGET, "draft", { text: "Bonjour" });
+      expect(res).toMatchObject({ ok: true });
+      spy.mockRestore();
+    });
+
+    it("asks before stopping an agent", async () => {
+      resolveMontre();
+      vi.mocked(directory.interruptVoiceSession).mockClear();
+      clearPendingConfirmation();
+      const spy = vi
+        .spyOn(appControl, "executeAppControlCommand")
+        .mockResolvedValue({ ok: true, wasSpeaking: false });
+      const res = await executeLfm3PaseoTool(
+        TARGET,
+        "interrupt_session",
+        { session: "montre" },
+        "",
+        { turn: 1 },
+      );
+      expect(directory.interruptVoiceSession).not.toHaveBeenCalled();
+      expect(res).toMatchObject({ needs_confirmation: true });
+      spy.mockRestore();
     });
   });
 });
