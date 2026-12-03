@@ -394,6 +394,26 @@ function runSpeechCommand(command: string, args: Record<string, unknown>): Recor
   return { ok: true, speakingId: id, length: text.length };
 }
 
+const CONTEXT_ASSISTANT_MAX = 200;
+const CONTEXT_USER_MAX = 120;
+const CONTEXT_TOTAL_MAX = 600;
+
+/** One line, cut at the last sentence end within `max` chars (else at a word, with an ellipsis). */
+export function truncateAtSentence(text: string, max: number): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  if (flat.length <= max) return flat;
+  const head = flat.slice(0, max);
+  const sentenceEnd = Math.max(
+    head.lastIndexOf(". "),
+    head.lastIndexOf("! "),
+    head.lastIndexOf("? "),
+    head.lastIndexOf(" : "),
+  );
+  if (sentenceEnd >= max * 0.4) return head.slice(0, sentenceEnd + 1).trim();
+  const wordEnd = head.lastIndexOf(" ");
+  return `${head.slice(0, wordEnd > max * 0.4 ? wordEnd : max).trim()}…`;
+}
+
 export function formatActivePaseoContext(snap: AppUiSnapshot = getAppUiSnapshot()): string {
   // Same shape as the LoRA training contexts (lfm3-audio-rust-poc training/DATA_SPEC.md): short
   // screen name and id, no workspace id; the model read the raw route and ids aloud (29/11).
@@ -402,12 +422,28 @@ export function formatActivePaseoContext(snap: AppUiSnapshot = getAppUiSnapshot(
   const header = `[CONTEXTE ACTIF PASEO]\nscreen=${screen} | agentId=${agentId} | title=${snap.activeSessionTitle ?? "none"} | scroll=${snap.scrollPosition} | hasImage=${snap.visibleMedia.hasImage} (${snap.visibleMedia.imageLabel ?? "none"})`;
   let msgs = "(aucun message récent)";
   if (snap.recentMessages.length > 0) {
-    msgs = snap.recentMessages.map((m) => `${m.role}: ${m.text}`).join("\n");
+    // Training contexts hold one or two short lines (median 166 chars in all, max 255): a long
+    // context pushed the first audio from ~0.5 s to 2.4-3 s on the phone (03/12). Keep the last
+    // line of each role, in order, cut at a sentence end; read_aloud keeps the full text elsewhere.
+    const lastOf = (role: RecentContextMessage["role"]) =>
+      snap.recentMessages.filter((m) => m.role === role).slice(-1)[0];
+    const kept = [lastOf("user"), lastOf("assistant")].filter((m): m is RecentContextMessage =>
+      Boolean(m),
+    );
+    kept.sort((a, b) => snap.recentMessages.indexOf(a) - snap.recentMessages.indexOf(b));
+    msgs = kept
+      .map(
+        (m) =>
+          `${m.role}: ${truncateAtSentence(m.text, m.role === "user" ? CONTEXT_USER_MAX : CONTEXT_ASSISTANT_MAX)}`,
+      )
+      .join("\n");
   } else if (snap.lastAssistantMessage) {
-    msgs = `assistant: ${snap.lastAssistantMessage.textPreview.slice(0, 350)}`;
+    msgs = `assistant: ${truncateAtSentence(snap.lastAssistantMessage.textPreview, CONTEXT_ASSISTANT_MAX)}`;
   }
-  const draftLine = snap.composerDraft ? `composerDraft: ${snap.composerDraft.slice(0, 240)}` : "";
-  return [header, msgs, draftLine].filter(Boolean).join("\n").slice(0, 1600);
+  const draftLine = snap.composerDraft
+    ? `composerDraft: ${truncateAtSentence(snap.composerDraft, CONTEXT_USER_MAX)}`
+    : "";
+  return [header, msgs, draftLine].filter(Boolean).join("\n").slice(0, CONTEXT_TOTAL_MAX);
 }
 
 function runUiViewCommand(command: string, args: Record<string, unknown>): Record<string, unknown> {

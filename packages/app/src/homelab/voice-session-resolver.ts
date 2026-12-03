@@ -221,9 +221,9 @@ function scorePart(query: string, part: HaystackPart): number {
 
 function scoreToken(query: string, haystack: Haystack): number {
   const title = scorePart(query, haystack.title);
-  // A folder hit counts one point less, so "écho" picks the sessions titled Écho over the
-  // other sessions that merely live in echo-libre.
-  const place = Math.max(0, scorePart(query, haystack.place) - 1);
+  // A folder hit counts two points less, so "écho" picks the session titled Écho (3) over the
+  // other sessions that merely live in echo-libre (1): the 2-point gap makes it a clear win.
+  const place = Math.max(0, scorePart(query, haystack.place) - 2);
   return Math.max(title, place);
 }
 
@@ -336,6 +336,12 @@ export function resolveVoiceSession(
     // Same name twice ("Montre" and an older "Montre" left open): the pinned one is the live one.
     if (pinnedTop.length === 1) {
       return { kind: "match", session: pinnedTop[0].candidate, via: "name" };
+    }
+    // Closed sessions stay reachable (the sidebar lists them), but an open one with the same
+    // name is the live one.
+    const openTop = top.filter((s) => s.candidate.status !== "closed");
+    if (openTop.length === 1 && top.length > 1) {
+      return { kind: "match", session: openTop[0].candidate, via: "name" };
     }
     return { kind: "ambiguous", candidates: top.slice(0, MAX_CANDIDATES).map((s) => s.candidate) };
   }

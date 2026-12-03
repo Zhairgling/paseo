@@ -140,3 +140,42 @@ describe("resolveVoiceSession", () => {
     expect(byId.kind === "match" && byId.session.id).toBe("child-29");
   });
 });
+
+describe("resolveVoiceSession, titres réels (03/12)", () => {
+  const REAL: VoiceSessionCandidate[] = [
+    session("af0109c1-1", "Satellites ESP Rust (reprise af0109c)", "/home/j/Documents/GitHub/esp"),
+    session("5a869a2f-2", "Montre", "/home/j/Documents/GitHub/testMontre"),
+    session("2f4ba691-3", "Écho firmware (reprise 4830d03)", "/home/j/Documents/GitHub/echo-libre"),
+    session("f965ad41-4", "Sonar (reprise dcee06a3)", "/home/j/Documents/GitHub/echo-libre"),
+    session("ef96ca01-5", "Caporal-ia (reprise 0cd58e6e)", "/Users/j/kill-echod/ia"),
+    session("59a0246a-6", "ajucode", "/home/j/Documents/GitHub/paseo"),
+  ];
+  const id = (q: string) => {
+    const r = resolveVoiceSession(q, REAL);
+    return r.kind === "match" ? r.session.id : r.kind;
+  };
+
+  it("finds Satellite, Montre, Écho, Sonar, Caporal from capitalised or inflected names", () => {
+    expect(id("Satellite")).toBe("af0109c1-1");
+    expect(id("la session satellite")).toBe("af0109c1-1");
+    expect(id("satellites")).toBe("af0109c1-1");
+    expect(id("Montre")).toBe("5a869a2f-2");
+    expect(id("Écho")).toBe("2f4ba691-3");
+    expect(id("Sonar")).toBe("f965ad41-4");
+    expect(id("Caporal")).toBe("ef96ca01-5");
+  });
+
+  it("keeps two satellite sessions ambiguous", () => {
+    const two = [...REAL, session("fc4b9ac0-7", "Satellites ESP", "/home/j/Documents/GitHub/esp")];
+    expect(resolveVoiceSession("satellite", two).kind).toBe("ambiguous");
+  });
+
+  it("prefers the open session over a closed one of the same name", () => {
+    const sessions = [
+      session("aaaa1111-1", "Montre", "/x/testMontre", { status: "closed" }),
+      session("bbbb2222-2", "Montre", "/x/testMontre", { status: "idle" }),
+    ];
+    const r = resolveVoiceSession("montre", sessions);
+    expect(r.kind === "match" && r.session.id).toBe("bbbb2222-2");
+  });
+});

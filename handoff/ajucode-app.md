@@ -57,6 +57,8 @@ Tout est poussé sur `main`. APK installé sur le Magic V6 le 29/11 à 00:45 (in
 - Les tests du store de layout supposent « Changes » dans l'explorateur par défaut : masquer git côté écran, pas dans le store.
 - Téléphone en veille et verrouillé : `KEYCODE_WAKEUP` ne suffit pas ; ne pas forcer, remettre `svc power stayon false` (réglage d'origine : stayon 0, screen_off_timeout 600000 le 29/11).
 
+- 03/12 : contexte d'écran envoyé à LFM3 plafonné (agent ~200 car., Julien ~120, 2 lignes, total 600, coupe en fin de phrase ; ordres de grandeur d'entraînement : médiane 166, max 255) ; `switch_session` ne trouvait pas « Satellite » car les sessions closed étaient exclues de l'annuaire (maintenant incluses, l'ouverte gagne à égalité). À valider sur le téléphone (APK non rebuild).
+
 ## Comment tester
 
 - Skills `~/agents/skills/ajucode-apk-telephone` (APK sur le Mac + install adb) et `test-vocal-sans-parler` (App Control).

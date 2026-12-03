@@ -9,14 +9,18 @@ import {
   type VoiceSessionResolution,
 } from "./voice-session-resolver";
 
-/** Every live session the app knows, on every host: closed, archived and background ones excluded. */
+/**
+ * Every session the app knows, on every host: archived and background ones excluded. Closed
+ * sessions stay in (03/12: « session satellite » answered « aucune session » because the Satellites
+ * sessions were closed; the sidebar lists them and opening one resumes it).
+ */
 export function listVoiceSessionCandidates(): VoiceSessionCandidate[] {
   const pinned = new Set(usePinnedSessionsStore.getState().pinnedKeys);
   const out: VoiceSessionCandidate[] = [];
   for (const [serverId, session] of Object.entries(useSessionStore.getState().sessions)) {
     if (!session) continue;
     for (const agent of session.agents.values()) {
-      if (agent.archivedAt || agent.background || agent.status === "closed") continue;
+      if (agent.archivedAt || agent.background) continue;
       const workspace = agent.workspaceId ? session.workspaces.get(agent.workspaceId) : undefined;
       out.push({
         serverId,
