@@ -18,14 +18,19 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useHosts } from "@/runtime/host-runtime";
 import type { Theme } from "@/styles/theme";
 import { resolveHomelabDaemonTarget } from "./api";
-import type { Lfm3VoiceClient, Lfm3VoiceState } from "./lfm3-voice-client";
+import type { Lfm3ToolLogEntry, Lfm3VoiceClient, Lfm3VoiceState } from "./lfm3-voice-client";
 import {
   getLfm3WsUrl,
   getSharedLfm3VoiceClient,
   peekSharedLfm3VoiceClient,
   subscribeSharedLfm3VoiceClient,
 } from "./lfm3-voice-shared";
-import { describeLfm3Tool, isLfm3AssistantActive, summarizeLfm3Status } from "./lfm3-voice-summary";
+import {
+  describeLfm3Tool,
+  describeLfm3ToolCall,
+  isLfm3AssistantActive,
+  summarizeLfm3Status,
+} from "./lfm3-voice-summary";
 
 const noopSubscribe = () => () => undefined;
 
@@ -199,6 +204,7 @@ export function Lfm3AssistantCard(): ReactElement | null {
           accessibilityLabel={expanded ? "Replier la carte" : "Déplier la carte"}
         />
       </View>
+      {expanded ? <Lfm3TurnTrace heard={state.heard} tools={state.toolLogs} /> : null}
       {expanded && reply ? (
         <Text style={styles.reply} numberOfLines={3}>
           {reply}
@@ -209,6 +215,7 @@ export function Lfm3AssistantCard(): ReactElement | null {
           {toolLine}
         </Text>
       ) : null}
+
       {expanded && state.lastError ? (
         <Text style={styles.error} numberOfLines={2}>
           {state.lastError}
@@ -222,6 +229,30 @@ const ThemedAudioLines = withUnistyles(AudioLines);
 const fgMapping = (theme: Theme) => ({ color: theme.colors.foreground });
 const mutedMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
 const accentMapping = (theme: Theme) => ({ color: theme.colors.accent });
+
+/** What the model heard and the calls it made, raw, to see why it answered the way it did. */
+function Lfm3TurnTrace({
+  heard,
+  tools,
+}: {
+  heard: string;
+  tools: Lfm3ToolLogEntry[];
+}): ReactElement {
+  return (
+    <>
+      {heard ? (
+        <Text style={styles.meta} numberOfLines={2}>
+          {`Entendu : « ${heard} »`}
+        </Text>
+      ) : null}
+      {tools.slice(0, 3).map((entry) => (
+        <Text key={`${entry.id}-${entry.ts}`} style={styles.call} numberOfLines={2}>
+          {describeLfm3ToolCall(entry)}
+        </Text>
+      ))}
+    </>
+  );
+}
 
 const styles = StyleSheet.create((theme) => ({
   card: {
@@ -249,6 +280,11 @@ const styles = StyleSheet.create((theme) => ({
   meta: {
     color: theme.colors.foregroundMuted,
     fontSize: theme.fontSize.sm,
+  },
+  call: {
+    color: theme.colors.foregroundMuted,
+    fontSize: theme.fontSize.code,
+    fontFamily: "monospace",
   },
   error: {
     color: theme.colors.destructive,

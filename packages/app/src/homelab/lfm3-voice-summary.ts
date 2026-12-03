@@ -112,3 +112,21 @@ export function shouldShowLfm3Indicator(pathname: string, composerHasCard: boole
     pathname.startsWith("/new/")
   );
 }
+
+function toolResult(out: Record<string, unknown>): string {
+  if (out.ok === false) return `échec : ${text(out.error) || "?"}`;
+  if (out.needs_confirmation) return "attend ta confirmation";
+  return "ok";
+}
+
+/**
+ * The raw call, to see what the model actually did (Julien, 03/12) :
+ * `switch_session(session="montre") → ok` / `… → échec : Aucune session…`.
+ */
+export function describeLfm3ToolCall(entry: Lfm3ToolLogEntry): string {
+  const args = Object.entries(entry.arguments ?? {})
+    .map(([k, v]) => `${k}=${JSON.stringify(v)}`)
+    .join(", ");
+  const line = `${entry.name}(${args}) → ${toolResult(entry.output ?? {})}`;
+  return line.length > 140 ? `${line.slice(0, 139)}…` : line;
+}

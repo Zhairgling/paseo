@@ -115,6 +115,7 @@ export function Lfm3VoicePanel({ target }: { target: DaemonHttpTarget }): ReactE
         </Text>
       ) : null}
 
+      {state.heard ? <Text style={styles.meta}>{`Entendu : « ${state.heard} »`}</Text> : null}
       {state.streamingText ? <Text style={styles.streamBox}>{state.streamingText}</Text> : null}
 
       {state.metrics ? (

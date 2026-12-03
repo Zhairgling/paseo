@@ -56,6 +56,8 @@ export interface Lfm3VoiceState {
   lastError: string;
   metrics: Lfm3TurnMetrics | null;
   toolLogs: Lfm3ToolLogEntry[];
+  /** What LFM3 heard in Julien's last spoken turn (server ASR pass, display only). */
+  heard: string;
 }
 
 function contextKey(snap: ReturnType<typeof getAppUiSnapshot>): string {
@@ -428,6 +430,7 @@ export class Lfm3VoiceClient {
     lastError: "",
     metrics: null,
     toolLogs: [],
+    heard: "",
   };
 
   constructor(target: DaemonHttpTarget, wsUrl = DEFAULT_LFM3_WS_URL) {
@@ -645,6 +648,30 @@ export class Lfm3VoiceClient {
     }
   }
 
+  /** Hands-free input events: speech start (barge-in), what the model heard, speech end. */
+  private handleInputEvent(type: string, msg: Record<string, unknown>): void {
+    if (type === "input.speech_started") {
+      // The user talks: whatever plays or is still on its way belongs to the previous reply.
+      this.dropAudio = true;
+      this.userTurn += 1;
+      this.spokeOverAssistant = Boolean(this.audio?.isPlaying());
+      this.stopPlayback();
+      this.emit({ userSpeaking: true, isGenerating: false, streamingText: "" });
+      return;
+    }
+    if (type === "input.transcript") {
+      this.emit({ heard: String(msg.text ?? "").trim() });
+      return;
+    }
+    this.dropAudio = false;
+    if (msg.accepted === true) {
+      this.turnStartMs = Date.now();
+      this.lastUtterance = "(audio_vad)";
+      trackUsageEvent("lfm3.vad_utterance", { source: "assistant_local" });
+    }
+    this.emit({ userSpeaking: false, isGenerating: msg.accepted === true });
+  }
+
   private async handleServerMessage(msg: Record<string, unknown>): Promise<void> {
     const type = String(msg.type ?? "");
     switch (type) {
@@ -665,21 +692,9 @@ export class Lfm3VoiceClient {
         this.playAudioDelta(msg);
         return;
       case "input.speech_started":
-        // The user talks: whatever plays or is still on its way belongs to the previous reply.
-        this.dropAudio = true;
-        this.userTurn += 1;
-        this.spokeOverAssistant = Boolean(this.audio?.isPlaying());
-        this.stopPlayback();
-        this.emit({ userSpeaking: true, isGenerating: false, streamingText: "" });
-        return;
+      case "input.transcript":
       case "input.speech_stopped":
-        this.dropAudio = false;
-        if (msg.accepted === true) {
-          this.turnStartMs = Date.now();
-          this.lastUtterance = "(audio_vad)";
-          trackUsageEvent("lfm3.vad_utterance", { source: "assistant_local" });
-        }
-        this.emit({ userSpeaking: false, isGenerating: msg.accepted === true });
+        this.handleInputEvent(type, msg);
         return;
       case "response.tool_call":
         await this.handleToolCallMessage(msg);
@@ -786,6 +801,7 @@ export class Lfm3VoiceClient {
       lastError: s.lastError,
       metrics: s.metrics,
       tools: s.toolLogs.slice(-5),
+      heard: s.heard,
     };
   }
 
