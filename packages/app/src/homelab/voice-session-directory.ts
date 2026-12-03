@@ -31,6 +31,8 @@ export function listVoiceSessionCandidates(): VoiceSessionCandidate[] {
         status: agent.status,
         pinned: pinned.has(buildPinnedSessionKey(serverId, agent.id)),
         isSubagent: Boolean(agent.parentAgentId),
+        lastActivityAt: agent.lastActivityAt?.getTime?.() ?? null,
+        awaitingUser: agent.pendingPermissions.length > 0 || agent.attentionReason === "permission",
       });
     }
   }
@@ -64,7 +66,10 @@ async function loadVoiceSessionCandidates(): Promise<VoiceSessionCandidate[]> {
 
 export async function resolveSpokenSession(query: string): Promise<VoiceSessionResolution> {
   const snap = getAppUiSnapshot();
-  const context = { activeAgentId: snap.activeAgentId, activeServerId: snap.activeServerId };
+  const context = {
+    activeAgentId: snap.activeAgentId,
+    activeServerId: snap.activeServerId,
+  };
   const first = resolveVoiceSession(query, await loadVoiceSessionCandidates(), context);
   if (first.kind !== "none") return first;
   // The store may hold only the sessions of the screens opened so far (29/11 on the phone:

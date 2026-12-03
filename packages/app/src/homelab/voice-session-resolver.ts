@@ -18,6 +18,10 @@ export interface VoiceSessionCandidate {
   pinned: boolean;
   /** Subagents are only reachable by id: their titles shadow their parent's. */
   isSubagent?: boolean;
+  /** Last activity (ms since epoch), for ranking what list_sessions says. */
+  lastActivityAt?: number | null;
+  /** A permission or question is waiting for Julien. */
+  awaitingUser?: boolean;
 }
 
 export interface VoiceSessionSummary {
@@ -28,7 +32,11 @@ export interface VoiceSessionSummary {
 }
 
 export type VoiceSessionResolution =
-  | { kind: "match"; session: VoiceSessionCandidate; via: "id" | "name" | "current" }
+  | {
+      kind: "match";
+      session: VoiceSessionCandidate;
+      via: "id" | "name" | "current";
+    }
   | { kind: "ambiguous"; candidates: VoiceSessionCandidate[] }
   | { kind: "none"; candidates: VoiceSessionCandidate[] };
 
@@ -251,7 +259,11 @@ function scoreCandidate(queryTokens: string[], candidate: VoiceSessionCandidate)
     score += 2;
     matched = queryTokens.length;
   }
-  return { candidate, score, coverage: queryTokens.length ? matched / queryTokens.length : 0 };
+  return {
+    candidate,
+    score,
+    coverage: queryTokens.length ? matched / queryTokens.length : 0,
+  };
 }
 
 function byRank(a: Scored, b: Scored): number {
@@ -343,7 +355,10 @@ export function resolveVoiceSession(
     if (openTop.length === 1 && top.length > 1) {
       return { kind: "match", session: openTop[0].candidate, via: "name" };
     }
-    return { kind: "ambiguous", candidates: top.slice(0, MAX_CANDIDATES).map((s) => s.candidate) };
+    return {
+      kind: "ambiguous",
+      candidates: top.slice(0, MAX_CANDIDATES).map((s) => s.candidate),
+    };
   }
 
   // Nothing matched every word: accept a partial match only when it is the only lead at all.

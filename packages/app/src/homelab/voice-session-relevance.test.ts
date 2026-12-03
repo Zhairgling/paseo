@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+import { buildVoiceSessionListing, shortVoiceTitle } from "./voice-session-relevance";
+import type { VoiceSessionCandidate } from "./voice-session-resolver";
+
+const NOW = Date.parse("2026-12-03T23:10:00Z");
+const H = 3_600_000;
+
+function s(
+  id: string,
+  title: string,
+  hoursAgo: number,
+  extra: Partial<VoiceSessionCandidate> = {},
+): VoiceSessionCandidate {
+  return {
+    serverId: "srv",
+    id: `${id}0000`,
+    title,
+    cwd: "/home/j/Documents/GitHub/x",
+    status: "closed",
+    pinned: false,
+    lastActivityAt: NOW - hoursAgo * H,
+    ...extra,
+  };
+}
+
+const POOL = [
+  s("a1", "ajucode (reprise 54a367c1)", 0.1, { status: "idle", pinned: true }),
+  s("b2", "bague", 0.2, { status: "idle", pinned: true }),
+  s("c3", "Satellites ESP", 0.3, { status: "idle", pinned: true }),
+  s("d4", "Écho : modes de son", 2),
+  s("e5", "Écho firmware (reprise 4830d03)", 2, { pinned: true }),
+  s("f6", "Montre : appli Carte", 0.8, { status: "idle" }),
+  s("g7", "Revue perf montre : rendu", 8),
+  s("h8", "BOSS mb8-attack-research — OTA", 80),
+  s("i9", "Vieux test", 200),
+  s("j0", "Newmiband", 30, { status: "error" }),
+];
+
+describe("buildVoiceSessionListing", () => {
+  it("keeps pinned, waiting, running and last-24h sessions, drops disposable and old ones", () => {
+    const res = buildVoiceSessionListing(POOL, { now: NOW, limit: 20 });
+    expect(res.sessions.map((x) => x.title)).toEqual([
+      "ajucode",
+      "bague",
+      "Satellites ESP",
+      "Montre : appli Carte",
+      "Écho : modes de son",
+      "Écho firmware",
+    ]);
+    expect(res.count_total).toBe(6);
+  });
+
+  it("caps the list and reports how many are hidden", () => {
+    const res = buildVoiceSessionListing(POOL, { now: NOW, limit: 4 });
+    expect(res.sessions).toHaveLength(4);
+    expect(res.count_total).toBe(6);
+    expect(res.hidden).toBe(2);
+  });
+
+  it("puts sessions waiting for Julien first, then running ones, with readable states", () => {
+    const res = buildVoiceSessionListing(
+      [
+        ...POOL,
+        s("k1", "Colab lourd", 5, { status: "running" }),
+        s("l2", "Question ouverte", 20, { status: "idle", awaitingUser: true }),
+      ],
+      { now: NOW },
+    );
+    expect(res.sessions[0]).toMatchObject({
+      title: "Question ouverte",
+      state: "attend ta réponse",
+    });
+    expect(res.sessions[1]).toMatchObject({
+      title: "Colab lourd",
+      state: "en cours",
+    });
+    expect(res.sessions[2].state).toBe("au repos");
+  });
+
+  it("filters by status", () => {
+    const running = [...POOL, s("k1", "Colab lourd", 5, { status: "running" })];
+    expect(
+      buildVoiceSessionListing(running, {
+        now: NOW,
+        status: "running",
+      }).sessions.map((x) => x.title),
+    ).toEqual(["Colab lourd"]);
+    expect(buildVoiceSessionListing(POOL, { now: NOW, status: "waiting" }).count_total).toBe(0);
+  });
+
+  it("keeps a pinned session even if its title looks disposable", () => {
+    const res = buildVoiceSessionListing([s("m1", "Audit sécurité", 100, { pinned: true })], {
+      now: NOW,
+    });
+    expect(res.count_total).toBe(1);
+  });
+});
+
+describe("shortVoiceTitle", () => {
+  it("drops the resume suffix and falls back to the folder", () => {
+    expect(shortVoiceTitle("Caporal-ia (reprise 0cd58e6e)", "x")).toBe("Caporal-ia");
+    expect(shortVoiceTitle(null, "testMontre")).toBe("testMontre");
+  });
+});

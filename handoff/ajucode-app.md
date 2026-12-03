@@ -4,6 +4,8 @@ Session : « ajucode (reprise 54a367c1) », Claude. Côté serveur vocal : `~/Do
 
 ## Où on en est
 
+- 04/12 : `list_sessions` vocal ne liste plus les 139 sessions : règle de pertinence `voice-session-relevance.ts` (attend Julien, en cours, épinglée, ou activité < 24 h ; titres jetables BOSS/Revue/Audit/test exclus sauf épinglés), max 6, `count_total`/`hidden`, états lisibles. `switch_session` garde tout l'annuaire (fermées comprises). Tests vitest OK, APK non reconstruit.
+
 Tout est poussé sur `main`. APK installé sur le Magic V6 le 29/11 à 00:45 (inclut tout jusqu'à `772eb66ba`).
 
 - `907f3bea8` : un id app-control par appareil. `paseo-android-pnm-n49` = Magic V6 ; la tablette (ancien APK) s'annonce `paseo-android`.

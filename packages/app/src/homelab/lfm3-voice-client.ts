@@ -21,6 +21,7 @@ import {
   summarizeVoiceSession,
   type VoiceSessionCandidate,
 } from "./voice-session-resolver";
+import { buildVoiceSessionListing } from "./voice-session-relevance";
 import { trackUsageEvent } from "./usage-stats";
 
 export const DEFAULT_LFM3_WS_URL = "ws://100.67.68.24:18765";
@@ -104,19 +105,11 @@ async function runListSessionsTool(
 ): Promise<Record<string, unknown>> {
   const statusFilter = typeof args.status === "string" ? args.status.toLowerCase() : "all";
   // The app's own directory covers every folder; /api/homelab/team only one (miBand8 by default).
-  const known = listVoiceSessionCandidates().filter((c) =>
-    matchesStatusFilter(c.status, statusFilter),
-  );
-  if (known.length > 0) {
-    known.sort((a, b) => {
-      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-      return (a.status === "running" ? 0 : 1) - (b.status === "running" ? 0 : 1);
-    });
-    return {
-      ok: true,
-      count: known.length,
-      sessions: known.slice(0, 8).map(summarizeVoiceSession),
-    };
+  // Only what Julien is busy with (voice-session-relevance.ts); switch_session still finds the rest.
+  const all = listVoiceSessionCandidates();
+  if (all.length > 0) {
+    const listing = buildVoiceSessionListing(all, { status: statusFilter });
+    return { ok: true, count: listing.sessions.length, ...listing };
   }
   const team = await homelabFetchJson<HomelabTeamView>(target, "/api/homelab/team");
   const agents = (team.agents ?? []).filter((a) => matchesStatusFilter(a.status, statusFilter));
@@ -149,7 +142,13 @@ async function runSummarizeSessionTool(
   const team = await homelabFetchJson<HomelabTeamView>(target, "/api/homelab/team");
   const found = (team.agents ?? []).find((a) => a.id === sessionId);
   return found
-    ? { ok: true, id: found.id, title: found.title, status: found.status, machine: found.machine }
+    ? {
+        ok: true,
+        id: found.id,
+        title: found.title,
+        status: found.status,
+        machine: found.machine,
+      }
     : { ok: false, error: `Session ${sessionId} introuvable` };
 }
 
@@ -202,7 +201,11 @@ async function runSendTool(
     }
   }
   await sendToVoiceSession(resolution.session, message);
-  return { ok: true, delivered: true, session: summarizeVoiceSession(resolution.session) };
+  return {
+    ok: true,
+    delivered: true,
+    session: summarizeVoiceSession(resolution.session),
+  };
 }
 
 export interface Lfm3ToolContext {
@@ -228,13 +231,21 @@ async function runInterruptTool(
     if (wasSpeaking) return { ok: true, stopped: "speech" };
     const displayed = getDisplayedVoiceSession();
     if (!displayed || displayed.status !== "running") {
-      return { ok: true, stopped: "speech", note: "Aucun agent en cours sur cet écran" };
+      return {
+        ok: true,
+        stopped: "speech",
+        note: "Aucun agent en cours sur cet écran",
+      };
     }
     if (needsStopConfirmation(displayed, context)) {
       return confirmationRequest(`Arrêter l'agent de la session ${displayed.title} ?`);
     }
     await interruptVoiceSession(displayed);
-    return { ok: true, stopped: "agent", session: summarizeVoiceSession(displayed) };
+    return {
+      ok: true,
+      stopped: "agent",
+      session: summarizeVoiceSession(displayed),
+    };
   }
   const resolution = await resolveSpokenSession(query);
   if (resolution.kind !== "match") return describeUnresolved(query, resolution);
@@ -242,7 +253,11 @@ async function runInterruptTool(
     return confirmationRequest(`Arrêter l'agent de la session ${resolution.session.title} ?`);
   }
   await interruptVoiceSession(resolution.session);
-  return { ok: true, stopped: "agent", session: summarizeVoiceSession(resolution.session) };
+  return {
+    ok: true,
+    stopped: "agent",
+    session: summarizeVoiceSession(resolution.session),
+  };
 }
 
 function needsStopConfirmation(session: VoiceSessionCandidate, context: Lfm3ToolContext): boolean {
@@ -295,14 +310,21 @@ async function runReadMarkdownTool(
   if (!String(args.path ?? args.file ?? "").trim()) return { ok: false, error: "path manquant" };
   const location = splitMarkdownPath(args, getDisplayedVoiceSession()?.cwd ?? null);
   if (!location) {
-    return { ok: false, error: "Chemin relatif sans session affichée : donne le chemin complet" };
+    return {
+      ok: false,
+      error: "Chemin relatif sans session affichée : donne le chemin complet",
+    };
   }
   const query = `cwd=${encodeURIComponent(location.cwd)}&file=${encodeURIComponent(location.file)}`;
   const doc = await homelabFetchJson<{ file?: string; content?: string }>(
     target,
     `/api/homelab/doc?${query}`,
   );
-  return { ok: true, file: doc.file ?? location.file, content: (doc.content ?? "").slice(0, 1800) };
+  return {
+    ok: true,
+    file: doc.file ?? location.file,
+    content: (doc.content ?? "").slice(0, 1800),
+  };
 }
 
 // LFM3 reads the message itself, in its own voice: the tool only hands it the text.
@@ -545,7 +567,11 @@ export class Lfm3VoiceClient {
     socket.addEventListener("close", () => {
       if (this.ws === socket) {
         this.ws = null;
-        this.emit({ connectionState: "disconnected", isCapturing: false, isGenerating: false });
+        this.emit({
+          connectionState: "disconnected",
+          isCapturing: false,
+          isGenerating: false,
+        });
       }
     });
   }
@@ -721,7 +747,10 @@ export class Lfm3VoiceClient {
         return;
       }
       case "error":
-        this.emit({ isGenerating: false, lastError: String(msg.message ?? "Erreur LFM3") });
+        this.emit({
+          isGenerating: false,
+          lastError: String(msg.message ?? "Erreur LFM3"),
+        });
     }
   }
 
@@ -772,7 +801,10 @@ export class Lfm3VoiceClient {
     const chunkBytes = 16_000 * 2 * 0.1;
     const send = (bytes: Uint8Array) =>
       this.ws?.send(
-        JSON.stringify({ type: "input.audio.chunk", pcm_16k_base64: uint8ToBase64(bytes) }),
+        JSON.stringify({
+          type: "input.audio.chunk",
+          pcm_16k_base64: uint8ToBase64(bytes),
+        }),
       );
     this.turnStartMs = Date.now();
     this.lastUtterance = "(audio_test)";

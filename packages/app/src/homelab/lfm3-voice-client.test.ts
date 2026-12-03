@@ -42,8 +42,20 @@ describe("lfm3-voice-client tool bridge", () => {
       ok: true,
       cwd: "/repo",
       agents: [
-        { id: "a1", title: "Boss", status: "running", machine: "colab", model: "qwen3" },
-        { id: "a2", title: "Idle", status: "idle", machine: "mac", model: "qwen3" },
+        {
+          id: "a1",
+          title: "Boss",
+          status: "running",
+          machine: "colab",
+          model: "qwen3",
+        },
+        {
+          id: "a2",
+          title: "Idle",
+          status: "idle",
+          machine: "mac",
+          model: "qwen3",
+        },
       ],
     });
 
@@ -61,10 +73,10 @@ describe("lfm3-voice-client tool bridge", () => {
     spy.mockRestore();
   });
 
-  it("lists sessions of every folder from the app directory, pinned first", async () => {
+  it("lists relevant sessions of every folder from the app directory, most recent first", async () => {
     vi.mocked(directory.listVoiceSessionCandidates).mockReturnValueOnce([
-      { ...ECHO_UI, status: "idle" },
-      { ...MONTRE, pinned: true },
+      { ...ECHO_UI, status: "idle", lastActivityAt: Date.now() - 60_000 },
+      { ...MONTRE, pinned: true, lastActivityAt: Date.now() - 3_600_000 },
     ]);
     const spy = vi.spyOn(api, "homelabFetchJson");
 
@@ -72,6 +84,8 @@ describe("lfm3-voice-client tool bridge", () => {
 
     expect(spy).not.toHaveBeenCalled();
     expect(res.count).toBe(2);
+    expect(res.count_total).toBe(2);
+    expect(res.hidden).toBe(0);
     expect((res.sessions as Array<{ title: string }>)[0].title).toBe("Montre Core 5");
     spy.mockRestore();
   });
@@ -102,7 +116,9 @@ describe("lfm3-voice-client tool bridge", () => {
       .spyOn(appControl, "executeAppControlCommand")
       .mockResolvedValue({ ok: true, openedAgent: MONTRE.id });
 
-    const res = await executeLfm3PaseoTool(TARGET, "switch_session", { session: "la montre" });
+    const res = await executeLfm3PaseoTool(TARGET, "switch_session", {
+      session: "la montre",
+    });
 
     expect(directory.resolveSpokenSession).toHaveBeenCalledWith("la montre");
     expect(spy).toHaveBeenCalledWith(
@@ -129,7 +145,11 @@ describe("lfm3-voice-client tool bridge", () => {
 
     expect(directory.sendToVoiceSession).toHaveBeenCalledWith(MONTRE, "Continue en autonomie.");
     expect(fetchSpy).not.toHaveBeenCalled();
-    expect(res).toMatchObject({ ok: true, delivered: true, session: { title: "Montre Core 5" } });
+    expect(res).toMatchObject({
+      ok: true,
+      delivered: true,
+      session: { title: "Montre Core 5" },
+    });
     fetchSpy.mockRestore();
   });
 
@@ -140,7 +160,10 @@ describe("lfm3-voice-client tool bridge", () => {
       candidates: [ECHO_FW, ECHO_UI],
     });
 
-    const res = await executeLfm3PaseoTool(TARGET, "send", { session: "écho", text: "Salut" });
+    const res = await executeLfm3PaseoTool(TARGET, "send", {
+      session: "écho",
+      text: "Salut",
+    });
 
     expect(directory.sendToVoiceSession).not.toHaveBeenCalled();
     expect(res.ok).toBe(false);
@@ -157,7 +180,9 @@ describe("lfm3-voice-client tool bridge", () => {
       .spyOn(appControl, "executeAppControlCommand")
       .mockResolvedValue({ ok: true, stopped: true, wasSpeaking: false });
 
-    const res = await callConfirmed("interrupt_session", { session_id: "montre" });
+    const res = await callConfirmed("interrupt_session", {
+      session_id: "montre",
+    });
 
     expect(directory.interruptVoiceSession).toHaveBeenCalledWith(MONTRE);
     expect(res).toMatchObject({ ok: true, stopped: "agent" });
@@ -197,7 +222,9 @@ describe("lfm3-voice-client tool bridge", () => {
 
     expect(spy).toHaveBeenCalledWith(
       TARGET,
-      `/api/homelab/doc?cwd=${encodeURIComponent(MONTRE.cwd)}&file=${encodeURIComponent("handoff/montre.md")}`,
+      `/api/homelab/doc?cwd=${encodeURIComponent(
+        MONTRE.cwd,
+      )}&file=${encodeURIComponent("handoff/montre.md")}`,
     );
     expect(res).toMatchObject({ ok: true, content: "# Montre" });
     spy.mockRestore();
@@ -250,7 +277,9 @@ describe("lfm3-voice-client tool bridge", () => {
       clearPendingConfirmation();
       const args = { session: "montre", text: "Bonjour" };
       await executeLfm3PaseoTool(TARGET, "send", args, "", { turn: 4 });
-      const again = await executeLfm3PaseoTool(TARGET, "send", args, "", { turn: 4 });
+      const again = await executeLfm3PaseoTool(TARGET, "send", args, "", {
+        turn: 4,
+      });
       expect(again.needs_confirmation).toBe(true);
       expect(directory.sendToVoiceSession).not.toHaveBeenCalled();
     });
@@ -289,7 +318,9 @@ describe("lfm3-voice-client tool bridge", () => {
 
     it("keeps draft sans confirmation", async () => {
       const spy = vi.spyOn(appControl, "executeAppControlCommand").mockResolvedValue({ ok: true });
-      const res = await executeLfm3PaseoTool(TARGET, "draft", { text: "Bonjour" });
+      const res = await executeLfm3PaseoTool(TARGET, "draft", {
+        text: "Bonjour",
+      });
       expect(res).toMatchObject({ ok: true });
       spy.mockRestore();
     });
