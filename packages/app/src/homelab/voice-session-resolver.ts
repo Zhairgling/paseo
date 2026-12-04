@@ -7,6 +7,8 @@
  * (lfm3-audio-rust-poc/docs/idees-outils-vocaux.md, § Pièges).
  */
 
+import { isRelevantVoiceSession } from "./voice-session-relevance";
+
 export interface VoiceSessionCandidate {
   serverId: string;
   id: string;
@@ -44,6 +46,8 @@ export interface ResolveVoiceSessionOptions {
   /** The agent on screen, for "cette session", "l'agent", "ici". */
   activeAgentId?: string | null;
   activeServerId?: string | null;
+  /** Clock for « active in the last 24 h » (tests). */
+  now?: number;
 }
 
 // Spoken deformations, applied to the accent-free lowercase text.
@@ -266,6 +270,56 @@ function scoreCandidate(queryTokens: string[], candidate: VoiceSessionCandidate)
   };
 }
 
+/** Share of the title's words the query names: « satellites » covers half of « Satellites ESP », a seventh of
+ * « Satellites ESP : mémoire pour relais GATT (Hydrogène) ». */
+function titleTightness(nameTokens: string[], candidate: VoiceSessionCandidate): number {
+  const tokens = buildHaystack(candidate).title.tokens;
+  if (tokens.length === 0) return 0;
+  const hit = tokens.filter((tok) =>
+    nameTokens.some((q) => scorePart(q, { tokens: [tok], compact: tok }) >= 2),
+  ).length;
+  return hit / tokens.length;
+}
+
+/**
+ * Several sessions share the spoken words (04/12 : « satellite ESP » heard « satellite TVSP » gave three
+ * Satellites sessions and no switch). Keep the live ones (open, and pinned / waiting / running / active in
+ * the last 24 h); if one is left, or one title is clearly the closest to what was said, that is the one.
+ */
+function pickLiveSession(
+  list: Scored[],
+  nameTokens: string[],
+  now: number,
+): VoiceSessionCandidate | null {
+  const open = list.filter((s) => s.candidate.status !== "closed");
+  const live = open.filter((s) => isRelevantVoiceSession(s.candidate, now));
+  let pool = list;
+  if (live.length > 0) pool = live;
+  else if (open.length > 0) pool = open;
+  if (pool.length === 1) return pool[0].candidate;
+  const ranked = pool
+    .map((s) => ({ s, t: titleTightness(nameTokens, s.candidate) }))
+    .sort((a, b) => b.t - a.t);
+  if (ranked[0].t >= 0.5 && ranked[0].t - ranked[1].t >= 0.25) return ranked[0].s.candidate;
+  return null;
+}
+
+/** Same best score on several sessions: pinned, then open, then live / closest title (else ask). */
+function breakNameTie(
+  top: Scored[],
+  nameTokens: string[],
+  now: number,
+): VoiceSessionCandidate | null {
+  const pinnedTop = top.filter((s) => s.candidate.pinned);
+  // Same name twice ("Montre" and an older "Montre" left open): the pinned one is the live one.
+  if (pinnedTop.length === 1) return pinnedTop[0].candidate;
+  // Closed sessions stay reachable (the sidebar lists them), but an open one with the same
+  // name is the live one.
+  const openTop = top.filter((s) => s.candidate.status !== "closed");
+  if (openTop.length === 1 && top.length > 1) return openTop[0].candidate;
+  return pickLiveSession(top, nameTokens, now);
+}
+
 function byRank(a: Scored, b: Scored): number {
   if (b.score !== a.score) return b.score - a.score;
   if (a.candidate.pinned !== b.candidate.pinned) return a.candidate.pinned ? -1 : 1;
@@ -344,17 +398,8 @@ export function resolveVoiceSession(
       return { kind: "match", session: first.candidate, via: "name" };
     }
     const top = full.filter((s) => s.score === first.score);
-    const pinnedTop = top.filter((s) => s.candidate.pinned);
-    // Same name twice ("Montre" and an older "Montre" left open): the pinned one is the live one.
-    if (pinnedTop.length === 1) {
-      return { kind: "match", session: pinnedTop[0].candidate, via: "name" };
-    }
-    // Closed sessions stay reachable (the sidebar lists them), but an open one with the same
-    // name is the live one.
-    const openTop = top.filter((s) => s.candidate.status !== "closed");
-    if (openTop.length === 1 && top.length > 1) {
-      return { kind: "match", session: openTop[0].candidate, via: "name" };
-    }
+    const winner = breakNameTie(top, nameTokens, options.now ?? Date.now());
+    if (winner) return { kind: "match", session: winner, via: "name" };
     return {
       kind: "ambiguous",
       candidates: top.slice(0, MAX_CANDIDATES).map((s) => s.candidate),
@@ -365,6 +410,10 @@ export function resolveVoiceSession(
   const partial = scored.filter((s) => s.coverage >= 0.5 && s.score >= 2);
   if (partial.length === 1 && scored.length === 1) {
     return { kind: "match", session: partial[0].candidate, via: "name" };
+  }
+  if (partial.length > 1) {
+    const live = pickLiveSession(partial, nameTokens, options.now ?? Date.now());
+    if (live) return { kind: "match", session: live, via: "name" };
   }
   if (scored.length > 0) {
     return {

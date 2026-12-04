@@ -179,3 +179,46 @@ describe("resolveVoiceSession, titres réels (03/12)", () => {
     expect(r.kind === "match" && r.session.id).toBe("bbbb2222-2");
   });
 });
+
+describe("resolveVoiceSession picks the live session among look-alikes (04/12)", () => {
+  const NOW = 1_800_000_000_000;
+  const sat = (
+    id: string,
+    title: string,
+    extra: Partial<VoiceSessionCandidate> = {},
+  ): VoiceSessionCandidate => ({
+    serverId: "s",
+    id,
+    title,
+    cwd: "/home/julienc/Documents/GitHub/esp",
+    status: "idle",
+    pinned: false,
+    ...extra,
+  });
+  const pool = [
+    sat("a1", "Satellites ESP", { lastActivityAt: NOW - 3_600_000 }),
+    sat("b2", "Satellites ESP : mémoire pour relais GATT (Hydrogène)", {
+      lastActivityAt: NOW - 3_600_000,
+    }),
+    sat("c3", "Satellite esp Rust ha", { lastActivityAt: NOW - 3_600_000 }),
+  ];
+
+  it("« satellite TVSP » (ESP mal entendu) opens Satellites ESP, the closest title", () => {
+    const res = resolveVoiceSession("satellites tvsp", pool, { now: NOW });
+    expect(res.kind === "match" && res.session.id).toBe("a1");
+  });
+
+  it("keeps the only live one when the others are old", () => {
+    const old = [
+      pool[0],
+      sat(pool[1].id, pool[1].title ?? ""),
+      sat(pool[2].id, pool[2].title ?? ""),
+    ];
+    const res = resolveVoiceSession(
+      "mémoire satellites",
+      [...old.slice(1), { ...old[1], id: "d4", lastActivityAt: NOW - 60_000 }],
+      { now: NOW },
+    );
+    expect(res.kind === "match" && res.session.id).toBe("d4");
+  });
+});
