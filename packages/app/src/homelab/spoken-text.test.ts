@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  lastAgentTurnText,
   maskSecrets,
   nextSpokenPage,
   speakMarkdownTables,
+  toMarkdownContent,
   toReadAloudOutput,
+  toSessionSummaryText,
   toSpokenMessage,
 } from "./spoken-text";
 
@@ -112,5 +115,55 @@ describe("maskSecrets", () => {
     const { message } = toSpokenMessage("Voici :\n```\nexport TOKEN=abcdef123456\n```");
     expect(message).not.toContain("abcdef123456");
     expect(toSpokenMessage("Le mot de passe est hunter2x.").message).toContain(MASK);
+  });
+});
+
+describe("toSessionSummaryText", () => {
+  it("keeps a short message as plain text and masks secrets", () => {
+    expect(toSessionSummaryText("Le **flash** passe. token: abcdef123456")).toBe(
+      "Le flash passe. token: (secret masqué)",
+    );
+  });
+
+  it("cuts at a sentence end at 600 characters at most", () => {
+    const out = toSessionSummaryText("Voici une phrase du compte rendu. ".repeat(40));
+    expect(out.length).toBeLessThanOrEqual(600);
+    expect(out.endsWith("rendu.")).toBe(true);
+  });
+
+  it("cuts at a word with an ellipsis when there is no sentence end", () => {
+    const out = toSessionSummaryText("mot ".repeat(400));
+    expect(out.length).toBeLessThanOrEqual(601);
+    expect(out.endsWith("mot…")).toBe(true);
+  });
+});
+
+describe("toMarkdownContent", () => {
+  it("leaves a short file untouched (Markdown kept)", () => {
+    expect(toMarkdownContent("# Titre\n- un\n- deux\n")).toBe("# Titre\n- un\n- deux");
+  });
+
+  it("cuts at 1800 characters on a sentence or line end and masks secrets", () => {
+    const out = toMarkdownContent(
+      `Clé API : sk-abcdefghijklmnopqrstuvwxyz\n${"Une ligne de notes. ".repeat(200)}`,
+    );
+    expect(out.length).toBeLessThanOrEqual(1800);
+    expect(out.endsWith("notes.")).toBe(true);
+    expect(out).not.toContain("sk-abcdef");
+  });
+});
+
+describe("lastAgentTurnText", () => {
+  it("joins what the agent wrote since the last user message", () => {
+    expect(
+      lastAgentTurnText([
+        { type: "assistant_message", text: "ancien" },
+        { type: "user_message", text: "fais ça" },
+        { type: "assistant_message", text: "Je regarde." },
+        { type: "tool_call" },
+        { type: "assistant_message", text: "C'est fait." },
+      ]),
+    ).toBe("Je regarde.\n\nC'est fait.");
+    expect(lastAgentTurnText([{ type: "user_message", text: "hop" }])).toBeNull();
   });
 });

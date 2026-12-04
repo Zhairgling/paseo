@@ -7,9 +7,10 @@ import {
   getLastAssistantMessageText,
   subscribeAppUiSnapshot,
 } from "./app-control-bridge";
-import { toReadAloudOutput } from "./spoken-text";
+import { toMarkdownContent, toReadAloudOutput, toSessionSummaryText } from "./spoken-text";
 import {
   getDisplayedVoiceSession,
+  getLastAgentMessage,
   interruptVoiceSession,
   listVoiceSessionCandidates,
   resolveSpokenSession,
@@ -21,7 +22,7 @@ import {
   summarizeVoiceSession,
   type VoiceSessionCandidate,
 } from "./voice-session-resolver";
-import { buildVoiceSessionListing } from "./voice-session-relevance";
+import { buildVoiceSessionListing, voiceSessionState } from "./voice-session-relevance";
 import { trackUsageEvent } from "./usage-stats";
 
 export const DEFAULT_LFM3_WS_URL = "ws://100.67.68.24:18765";
@@ -127,32 +128,6 @@ async function runListSessionsTool(
   };
 }
 
-async function runSummarizeSessionTool(
-  target: DaemonHttpTarget,
-  args: Record<string, unknown>,
-): Promise<Record<string, unknown>> {
-  const sessionId = String(args.session_id ?? "").trim();
-  const uiSnap = getAppUiSnapshot();
-  if (!sessionId || sessionId === uiSnap.activeAgentId) {
-    return {
-      ok: true,
-      screen: uiSnap.screen,
-      lastMessage: uiSnap.lastAssistantMessage?.textPreview ?? "Aucun message visible",
-    };
-  }
-  const team = await homelabFetchJson<HomelabTeamView>(target, "/api/homelab/team");
-  const found = (team.agents ?? []).find((a) => a.id === sessionId);
-  return found
-    ? {
-        ok: true,
-        id: found.id,
-        title: found.title,
-        status: found.status,
-        machine: found.machine,
-      }
-    : { ok: false, error: `Session ${sessionId} introuvable` };
-}
-
 function spokenSessionQuery(args: Record<string, unknown>): string {
   return String(args.session ?? args.session_id ?? "").trim();
 }
@@ -171,6 +146,31 @@ async function runSwitchSessionTool(
     "assistant_local",
   );
   return { ...res, session: summarizeVoiceSession(session) };
+}
+
+/**
+ * summarize_session: the state and the last agent message of ANOTHER session, without leaving the
+ * screen (switch_session opens it, read_aloud reads the displayed one). The name is resolved like
+ * switch_session. last_message comes from the daemon's timeline tail (getLastAgentMessage): the
+ * store alone would be empty for a session never opened; null only when the session has no
+ * agent message yet or the host does not answer.
+ */
+async function runSummarizeSessionTool(
+  args: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const query = spokenSessionQuery(args);
+  if (!query) return { ok: false, error: "session manquant" };
+  const resolution = await resolveSpokenSession(query);
+  if (resolution.kind !== "match") return describeUnresolved(query, resolution);
+  const { session } = resolution;
+  const summary = summarizeVoiceSession(session);
+  const text = await getLastAgentMessage(session);
+  const spoken = text ? toSessionSummaryText(text) : "";
+  return {
+    ok: true,
+    session: { ...summary, status: voiceSessionState(session) },
+    last_message: spoken || null,
+  };
 }
 
 async function runSendTool(
@@ -324,7 +324,7 @@ async function runReadMarkdownTool(
   return {
     ok: true,
     file: doc.file ?? location.file,
-    content: (doc.content ?? "").slice(0, 1800),
+    content: toMarkdownContent(doc.content ?? ""),
   };
 }
 
@@ -395,7 +395,7 @@ export async function executeLfm3PaseoTool(
     case "switch_session":
       return runSwitchSessionTool(args);
     case "summarize_session":
-      return runSummarizeSessionTool(target, args);
+      return runSummarizeSessionTool(args);
     case "scroll":
     case "show_image":
     case "draft":

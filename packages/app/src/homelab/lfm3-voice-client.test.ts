@@ -13,6 +13,7 @@ vi.mock("@/audio", () => ({
 vi.mock("./voice-session-directory", () => ({
   resolveSpokenSession: vi.fn(),
   getDisplayedVoiceSession: vi.fn(() => null),
+  getLastAgentMessage: vi.fn(async () => null),
   listVoiceSessionCandidates: vi.fn(() => []),
   sendToVoiceSession: vi.fn(async () => undefined),
   interruptVoiceSession: vi.fn(async () => undefined),
@@ -234,6 +235,95 @@ describe("lfm3-voice-client tool bridge", () => {
     );
     expect(res).toMatchObject({ ok: true, content: "# Montre" });
     spy.mockRestore();
+  });
+
+  it("cuts and masks the markdown content at 1800 characters on a sentence end", async () => {
+    vi.mocked(directory.getDisplayedVoiceSession).mockReturnValueOnce(MONTRE);
+    const body = `# Montre\nmot de passe : hunter2secret\n${"Une phrase de la note. ".repeat(120)}`;
+    const spy = vi
+      .spyOn(api, "homelabFetchJson")
+      .mockResolvedValue({ file: "handoff/montre.md", content: body });
+    const res = await executeLfm3PaseoTool(TARGET, "read_markdown", { path: "handoff/montre.md" });
+    expect(res.ok).toBe(true);
+    const content = String(res.content);
+    expect(content.length).toBeLessThanOrEqual(1800);
+    expect(content.endsWith("note.")).toBe(true);
+    expect(content).not.toContain("hunter2secret");
+    expect(content).toContain("(secret masqué)");
+    spy.mockRestore();
+  });
+
+  describe("summarize_session", () => {
+    it("resolves the spoken name, never navigates, and returns state + last message", async () => {
+      vi.mocked(directory.resolveSpokenSession).mockResolvedValueOnce({
+        kind: "match",
+        session: { ...MONTRE, status: "idle" },
+        via: "name",
+      });
+      vi.mocked(directory.getLastAgentMessage).mockResolvedValueOnce(
+        "## Bilan\nLe **flash** est fini. Reste à tester le Bluetooth. Mot de passe : abc12345",
+      );
+      const exec = vi.spyOn(appControl, "executeAppControlCommand");
+      const res = await executeLfm3PaseoTool(TARGET, "summarize_session", { session: "montre" });
+      expect(exec).not.toHaveBeenCalled();
+      expect(res).toEqual({
+        ok: true,
+        session: { id: "5a869a2", title: "Montre Core 5", folder: "testMontre", status: "idle" },
+        last_message:
+          "Bilan Le flash est fini. Reste à tester le Bluetooth. Mot de passe : (secret masqué)",
+      });
+      exec.mockRestore();
+    });
+
+    it("also accepts session_id, reports waiting, and cuts at about 600 characters", async () => {
+      vi.mocked(directory.resolveSpokenSession).mockResolvedValueOnce({
+        kind: "match",
+        session: { ...MONTRE, awaitingUser: true },
+        via: "id",
+      });
+      vi.mocked(directory.getLastAgentMessage).mockResolvedValueOnce(
+        "Je continue le travail sur le module. ".repeat(40),
+      );
+      const res = await executeLfm3PaseoTool(TARGET, "summarize_session", {
+        session_id: "5a869a2",
+      });
+      expect(directory.resolveSpokenSession).toHaveBeenLastCalledWith("5a869a2");
+      expect((res.session as Record<string, unknown>).status).toBe("waiting");
+      const last = String(res.last_message);
+      expect(last.length).toBeLessThanOrEqual(600);
+      expect(last.endsWith("module.")).toBe(true);
+    });
+
+    it("returns last_message null when the session has no agent message", async () => {
+      vi.mocked(directory.resolveSpokenSession).mockResolvedValueOnce({
+        kind: "match",
+        session: MONTRE,
+        via: "name",
+      });
+      vi.mocked(directory.getLastAgentMessage).mockResolvedValueOnce(null);
+      const res = await executeLfm3PaseoTool(TARGET, "summarize_session", { session: "montre" });
+      expect(res).toMatchObject({ ok: true, last_message: null });
+    });
+
+    it("fails like switch_session when the name is ambiguous or unknown", async () => {
+      vi.mocked(directory.resolveSpokenSession).mockResolvedValueOnce({
+        kind: "ambiguous",
+        candidates: [ECHO_FW, ECHO_UI],
+      });
+      const res = await executeLfm3PaseoTool(TARGET, "summarize_session", { session: "écho" });
+      expect(res).toMatchObject({ ok: false });
+      expect(String(res.error)).toContain("Plusieurs sessions");
+      vi.mocked(directory.resolveSpokenSession).mockResolvedValueOnce({
+        kind: "none",
+        candidates: [],
+      });
+      const none = await executeLfm3PaseoTool(TARGET, "summarize_session", { session: "zzz" });
+      expect(none).toMatchObject({ ok: false, error: "Aucune session ne correspond à « zzz »." });
+      expect(await executeLfm3PaseoTool(TARGET, "summarize_session", {})).toEqual({
+        ok: false,
+        error: "session manquant",
+      });
+    });
   });
 
   it("splits an absolute markdown path into folder and file", () => {

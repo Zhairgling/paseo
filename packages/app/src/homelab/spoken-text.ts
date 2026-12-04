@@ -106,6 +106,57 @@ export function toSpokenPlain(markdown: string): string {
     .trim();
 }
 
+const SUMMARY_MAX_CHARS = 600;
+const MARKDOWN_MAX_CHARS = 1800;
+
+/** `text` cut to `max` characters at the last sentence end (or line end) past `minKeep`, else at a word. */
+function cutAtSentenceEnd(text: string, max: number, minKeep: number): string {
+  if (text.length <= max) return text;
+  const head = text.slice(0, max);
+  const end = Math.max(
+    head.lastIndexOf(". "),
+    head.lastIndexOf("! "),
+    head.lastIndexOf("? "),
+    head.lastIndexOf("\n"),
+  );
+  if (end >= minKeep) return head.slice(0, end + 1).trimEnd();
+  const space = head.lastIndexOf(" ");
+  return `${(space > 0 ? head.slice(0, space) : head).trimEnd()}…`;
+}
+
+/**
+ * summarize_session `last_message`: the start of another session's last agent message as plain
+ * speakable text (secrets masked like read_aloud), cut at a sentence end near 600 characters.
+ */
+export function toSessionSummaryText(markdown: string, max = SUMMARY_MAX_CHARS): string {
+  return cutAtSentenceEnd(toSpokenPlain(markdown), max, Math.floor(max / 3));
+}
+
+/**
+ * read_markdown `content`: the file as Markdown (the model summarizes or reads it), secrets masked,
+ * cut at a sentence or line end at 1800 characters at most.
+ */
+export function toMarkdownContent(markdown: string, max = MARKDOWN_MAX_CHARS): string {
+  return cutAtSentenceEnd(maskSecrets(markdown).trim(), max, Math.floor(max / 2));
+}
+
+/**
+ * Everything the agent wrote since the last user message, from timeline items oldest first
+ * (a turn is cut into several assistant messages by tool calls).
+ */
+export function lastAgentTurnText(
+  items: readonly { type: string; text?: string }[],
+): string | null {
+  const parts: string[] = [];
+  for (let i = items.length - 1; i >= 0; i -= 1) {
+    const item = items[i];
+    if (item.type === "user_message") break;
+    if (item.type !== "assistant_message" || !item.text?.trim()) continue;
+    parts.unshift(item.text.trim());
+  }
+  return parts.length > 0 ? parts.join("\n\n") : null;
+}
+
 const PAGE_CHARS = 320;
 /** About 4 minutes of speech; beyond, the assistant stops at a sentence end. */
 const MAX_READ_CHARS = 4000;

@@ -51,7 +51,6 @@ function clip(line: string): string {
 
 const FIXED_TOOL_LABELS: Record<string, string> = {
   stop_speech: "Lecture coupée",
-  summarize_session: "Session résumée",
   read_aloud: "Dernier message lu",
   show_image: "Image affichée",
   draft: "Brouillon écrit",
@@ -78,6 +77,8 @@ function describeSuccess(entry: Lfm3ToolLogEntry): string {
       return output.stopped === "agent" ? withTitle("Agent arrêté", title) : "Lecture coupée";
     case "list_sessions":
       return describeListedSessions(output);
+    case "summarize_session":
+      return withTitle("Session résumée", title);
     case "read_markdown":
       return withTitle("Document lu", text(output.file));
     case "scroll":

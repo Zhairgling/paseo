@@ -42,6 +42,24 @@ describe("summarizeLfm3Status", () => {
   });
 });
 
+describe("describeLfm3Tool, résumé de session et lecture de document", () => {
+  it("names the summarized session and the markdown file", () => {
+    const session = { id: "abc1234", title: "Montre Core 5", folder: "testMontre", status: "idle" };
+    expect(
+      describeLfm3Tool(tool("summarize_session", { ok: true, session, last_message: null })),
+    ).toBe("Session résumée : Montre Core 5");
+    expect(describeLfm3Tool(tool("summarize_session", { ok: true }))).toBe("Session résumée");
+    expect(
+      describeLfm3Tool(
+        tool("read_markdown", { ok: true, file: "handoff/montre.md", content: "x" }),
+      ),
+    ).toBe("Document lu : handoff/montre.md");
+    expect(
+      describeLfm3Tool(tool("read_markdown", { ok: false, error: "Fichier introuvable" })),
+    ).toBe("Échec : Fichier introuvable");
+  });
+});
+
 describe("describeLfm3Tool", () => {
   it("names the session a tool acted on", () => {
     const session = { id: "abc1234", title: "Montre", folder: "testMontre", status: "idle" };

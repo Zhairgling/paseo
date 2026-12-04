@@ -3,6 +3,7 @@ import { buildPinnedSessionKey, usePinnedSessionsStore } from "@/stores/pinned-s
 import { useSessionStore } from "@/stores/session-store";
 import { generateMessageId } from "@/types/stream";
 import { getAppUiSnapshot } from "./app-control-bridge";
+import { lastAgentTurnText } from "./spoken-text";
 import {
   resolveVoiceSession,
   type VoiceSessionCandidate,
@@ -109,4 +110,41 @@ export async function sendToVoiceSession(
 
 export async function interruptVoiceSession(session: VoiceSessionCandidate): Promise<void> {
   await requireClient(session.serverId).cancelAgent(session.id);
+}
+
+const LAST_MESSAGE_TAIL_ITEMS = 40;
+const LAST_MESSAGE_TIMEOUT_MS = 5_000;
+
+/**
+ * What a session's agent last wrote (everything since Julien's last message), whether or not the
+ * session is on screen. The store only holds the timelines of screens opened so far, so the
+ * daemon is asked for the tail of the timeline (read only: unlike runtime.fetchAgentTimeline it
+ * does not touch the stores); the store is the fallback when the host does not answer.
+ * null when the session has no agent message yet.
+ */
+export async function getLastAgentMessage(session: VoiceSessionCandidate): Promise<string | null> {
+  const client = getHostRuntimeStore().getClient(session.serverId);
+  if (client) {
+    try {
+      const page = await client.fetchAgentTimeline(session.id, {
+        direction: "tail",
+        limit: LAST_MESSAGE_TAIL_ITEMS,
+        projection: "projected",
+        timeout: LAST_MESSAGE_TIMEOUT_MS,
+      });
+      const text = lastAgentTurnText(page.entries.map((entry) => entry.item));
+      if (text) return text;
+    } catch {
+      // fall back on what the app already holds
+    }
+  }
+  const stored = useSessionStore.getState().sessions[session.serverId];
+  const items = [
+    ...(stored?.agentStreamTail.get(session.id) ?? []),
+    ...(stored?.agentStreamHead.get(session.id) ?? []),
+  ].map((item) => ({
+    type: item.kind,
+    text: "text" in item ? item.text : undefined,
+  }));
+  return lastAgentTurnText(items);
 }
