@@ -180,7 +180,7 @@ export function Lfm3AssistantCard(): ReactElement | null {
           disabled={!isReady}
           accessibilityLabel={state.handsFree ? "Couper le micro" : "Ouvrir le micro"}
         />
-        {state.isGenerating ? (
+        {state.isGenerating || state.speaking ? (
           <Button
             size="sm"
             variant="ghost"

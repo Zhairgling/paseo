@@ -211,12 +211,12 @@ describe("resolveVoiceSession picks the live session among look-alikes (04/12)",
   it("keeps the only live one when the others are old", () => {
     const old = [
       pool[0],
-      sat(pool[1].id, pool[1].title ?? ""),
-      sat(pool[2].id, pool[2].title ?? ""),
+      sat(pool[1].id, pool[1].title ?? "", { status: "closed" }),
+      sat(pool[2].id, pool[2].title ?? "", { status: "closed" }),
     ];
     const res = resolveVoiceSession(
       "mémoire satellites",
-      [...old.slice(1), { ...old[1], id: "d4", lastActivityAt: NOW - 60_000 }],
+      [...old.slice(1), { ...old[1], id: "d4", status: "idle", lastActivityAt: NOW - 60_000 }],
       { now: NOW },
     );
     expect(res.kind === "match" && res.session.id).toBe("d4");

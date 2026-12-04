@@ -5,8 +5,8 @@ import type { VoiceSessionCandidate } from "./voice-session-resolver";
  * included, so « mets la session satellite » finds them: 139 on 04/12), far too many to list. Julien
  * wants « les conversations dont je m'occupe en ce moment », not only pinned or running ones.
  *
- * A session is relevant when it is waiting for him, running, pinned, or active in the last
- * RECENT_WINDOW_MS, unless its title marks it as disposable (BOSS #, audits, reviews, tests).
+ * A session is relevant when it is waiting for him or running, or open (not closed) unless its title marks it
+ * as disposable (BOSS #, audits, reviews, tests) and it is not pinned. Closed sessions are never listed (04/12).
  * Order: waiting, running, then most recent activity first.
  */
 export const RECENT_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -49,11 +49,17 @@ function basename(path: string): string {
   return path.split("/").findLast((part) => part !== "") ?? path;
 }
 
-export function isRelevantVoiceSession(c: VoiceSessionCandidate, now: number): boolean {
+/**
+ * 04/12 (Julien : « ça n'existe pas, les bonnes sessions ») : a closed session is never « en cours », pinned or
+ * not ; the open ones are (running, idle with the agent loaded, waiting for him, in error), disposable titles
+ * (BOSS, audits…) only when pinned. `now` is kept for callers ranking by recent activity.
+ */
+export function isRelevantVoiceSession(c: VoiceSessionCandidate, _now: number): boolean {
   const state = voiceSessionState(c);
-  if (state === "waiting" || state === "running" || c.pinned) return true;
-  if (DISPOSABLE_TITLE.test(c.title ?? "")) return false;
-  return c.lastActivityAt != null && now - c.lastActivityAt <= RECENT_WINDOW_MS;
+  if (state === "waiting" || state === "running") return true;
+  if (c.status.toLowerCase() === "closed") return false;
+  if (c.pinned) return true;
+  return !DISPOSABLE_TITLE.test(c.title ?? "");
 }
 
 function matchesStatus(state: VoiceSessionState, filter: string): boolean {

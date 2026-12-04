@@ -14,7 +14,7 @@ vi.mock("./voice-session-directory", () => ({
   resolveSpokenSession: vi.fn(),
   getDisplayedVoiceSession: vi.fn(() => null),
   getLastAgentMessage: vi.fn(async () => null),
-  listVoiceSessionCandidates: vi.fn(() => []),
+  freshVoiceSessionCandidates: vi.fn(async () => []),
   sendToVoiceSession: vi.fn(async () => undefined),
   interruptVoiceSession: vi.fn(async () => undefined),
 }));
@@ -75,7 +75,7 @@ describe("lfm3-voice-client tool bridge", () => {
   });
 
   it("lists relevant sessions of every folder from the app directory, most recent first", async () => {
-    vi.mocked(directory.listVoiceSessionCandidates).mockReturnValueOnce([
+    vi.mocked(directory.freshVoiceSessionCandidates).mockResolvedValueOnce([
       { ...ECHO_UI, status: "idle", lastActivityAt: Date.now() - 60_000 },
       { ...MONTRE, pinned: true, lastActivityAt: Date.now() - 3_600_000 },
     ]);

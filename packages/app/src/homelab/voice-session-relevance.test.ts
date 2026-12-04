@@ -37,24 +37,23 @@ const POOL = [
 ];
 
 describe("buildVoiceSessionListing", () => {
-  it("keeps pinned, waiting, running and last-24h sessions, drops disposable and old ones", () => {
+  it("lists the open sessions only: closed ones never, even pinned or recent (04/12)", () => {
     const res = buildVoiceSessionListing(POOL, { now: NOW, limit: 20 });
     expect(res.sessions.map((x) => x.title)).toEqual([
       "ajucode",
       "bague",
       "Satellites ESP",
       "Montre : appli Carte",
-      "Écho : modes de son",
-      "Écho firmware",
+      "Newmiband",
     ]);
-    expect(res.count_total).toBe(6);
+    expect(res.count_total).toBe(5);
   });
 
   it("caps the list and reports how many are hidden", () => {
     const res = buildVoiceSessionListing(POOL, { now: NOW, limit: 4 });
     expect(res.sessions).toHaveLength(4);
-    expect(res.count_total).toBe(6);
-    expect(res.hidden).toBe(2);
+    expect(res.count_total).toBe(5);
+    expect(res.hidden).toBe(1);
   });
 
   it("puts sessions waiting for Julien first, then running ones, with readable states", () => {
@@ -95,9 +94,12 @@ describe("buildVoiceSessionListing", () => {
   });
 
   it("keeps a pinned session even if its title looks disposable", () => {
-    const res = buildVoiceSessionListing([s("m1", "Audit sécurité", 100, { pinned: true })], {
-      now: NOW,
-    });
+    const res = buildVoiceSessionListing(
+      [s("m1", "Audit sécurité", 100, { pinned: true, status: "idle" })],
+      {
+        now: NOW,
+      },
+    );
     expect(res.count_total).toBe(1);
   });
 });

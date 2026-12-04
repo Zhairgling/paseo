@@ -12,7 +12,7 @@ import {
   getDisplayedVoiceSession,
   getLastAgentMessage,
   interruptVoiceSession,
-  listVoiceSessionCandidates,
+  freshVoiceSessionCandidates,
   resolveSpokenSession,
   sendToVoiceSession,
 } from "./voice-session-directory";
@@ -60,6 +60,11 @@ export interface Lfm3VoiceState {
   toolLogs: Lfm3ToolLogEntry[];
   /** What LFM3 heard in Julien's last spoken turn (server ASR pass, display only). */
   heard: string;
+  /**
+   * The phone is still playing the assistant's voice. A long read_aloud is generated in ~15 s and plays for
+   * a minute or more after isGenerating went false (04/12 : no way to stop it, the stop button was gone).
+   */
+  speaking: boolean;
 }
 
 function contextKey(snap: ReturnType<typeof getAppUiSnapshot>): string {
@@ -107,7 +112,7 @@ async function runListSessionsTool(
   const statusFilter = typeof args.status === "string" ? args.status.toLowerCase() : "all";
   // The app's own directory covers every folder; /api/homelab/team only one (miBand8 by default).
   // Only what Julien is busy with (voice-session-relevance.ts); switch_session still finds the rest.
-  const all = listVoiceSessionCandidates();
+  const all = await freshVoiceSessionCandidates();
   if (all.length > 0) {
     // Exactly the shape the model learned (fr7 data, experiments/contrat_outils.py): ok, count, sessions.
     const { sessions } = buildVoiceSessionListing(all, { status: statusFilter });
@@ -454,7 +459,9 @@ export class Lfm3VoiceClient {
     metrics: null,
     toolLogs: [],
     heard: "",
+    speaking: false,
   };
+  private speakingTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(target: DaemonHttpTarget, wsUrl = DEFAULT_LFM3_WS_URL) {
     this.target = target;
@@ -629,9 +636,29 @@ export class Lfm3VoiceClient {
       .catch(() => undefined);
   }
 
+  /** Keeps `speaking` true while audio plays; checked every 400 ms, false after two silent checks. */
+  private markSpeaking(): void {
+    if (!this.state.speaking) this.emit({ speaking: true });
+    if (this.speakingTimer) return;
+    let silent = 0;
+    this.speakingTimer = setInterval(() => {
+      const busy =
+        Boolean(this.audio?.isPlaying()) || this.pendingAudioBytes > 0 || this.state.isGenerating;
+      silent = busy ? 0 : silent + 1;
+      if (silent >= 2) this.clearSpeaking();
+    }, 400);
+  }
+
+  private clearSpeaking(): void {
+    if (this.speakingTimer) clearInterval(this.speakingTimer);
+    this.speakingTimer = null;
+    if (this.state.speaking) this.emit({ speaking: false });
+  }
+
   private playAudioDelta(msg: Record<string, unknown>): void {
     const b64 = typeof msg.pcm_24k_base64 === "string" ? msg.pcm_24k_base64 : "";
     if (!b64 || this.dropAudio) return;
+    this.markSpeaking();
     this.pendingSampleRate = typeof msg.sample_rate === "number" ? msg.sample_rate : 24_000;
     const bytes = new Uint8Array(base64ToArrayBuffer(b64));
     const engine = this.ensureAudio();
@@ -859,6 +886,7 @@ export class Lfm3VoiceClient {
     this.pendingAudioBytes = 0;
     this.audio?.clearQueue();
     this.audio?.stop();
+    this.clearSpeaking();
   }
 
   /** Opens or closes the continuous microphone; the server detects speech while it is open. */

@@ -58,10 +58,18 @@ async function reloadAllDirectories(): Promise<void> {
   );
 }
 
-async function loadVoiceSessionCandidates(): Promise<VoiceSessionCandidate[]> {
-  const known = listVoiceSessionCandidates();
-  if (known.length > 0) return known;
-  await reloadAllDirectories();
+const FRESH_RELOAD_CAP_MS = 1500;
+
+/**
+ * The store keeps the last status it saw: a session that started or closed since can be stale (04/12 :
+ * « sessions en cours » listed closed pinned ones and missed the running « Batterie »). Reload every
+ * directory first, but never wait more than 1,5 s : a slow host answers from what is known.
+ */
+export async function freshVoiceSessionCandidates(): Promise<VoiceSessionCandidate[]> {
+  await Promise.race([
+    reloadAllDirectories(),
+    new Promise((resolve) => setTimeout(resolve, FRESH_RELOAD_CAP_MS)),
+  ]);
   return listVoiceSessionCandidates();
 }
 
@@ -71,7 +79,7 @@ export async function resolveSpokenSession(query: string): Promise<VoiceSessionR
     activeAgentId: snap.activeAgentId,
     activeServerId: snap.activeServerId,
   };
-  const first = resolveVoiceSession(query, await loadVoiceSessionCandidates(), context);
+  const first = resolveVoiceSession(query, await freshVoiceSessionCandidates(), context);
   if (first.kind !== "none") return first;
   // The store may hold only the sessions of the screens opened so far (29/11 on the phone:
   // « montre » not found while only « echo ui » was loaded): reload every directory and retry.
