@@ -37,23 +37,58 @@ const POOL = [
 ];
 
 describe("buildVoiceSessionListing", () => {
-  it("lists the open sessions only: closed ones never, even pinned or recent (04/12)", () => {
-    const res = buildVoiceSessionListing(POOL, { now: NOW, limit: 20 });
-    expect(res.sessions.map((x) => x.title)).toEqual([
-      "ajucode",
-      "bague",
-      "Satellites ESP",
-      "Montre : appli Carte",
-      "Newmiband",
-    ]);
-    expect(res.count_total).toBe(5);
+  it("gives exactly the list Julien validated on 04/12 (his real sessions)", () => {
+    const D = 24;
+    const real = [
+      s("aj", "ajucode (reprise 54a367c1)", 0, {
+        status: "running",
+        pinned: true,
+        isSubagent: true,
+      }),
+      s("mo", "Montre", 0, { status: "idle", pinned: true, isSubagent: true }),
+      s("ho", "homelab", 0, { status: "idle", pinned: true }),
+      s("sa", "Satellites ESP", 2, { pinned: true, isSubagent: true }),
+      s("ec", "Écho firmware (reprise 4830d03)", 2, { pinned: true, isSubagent: true }),
+      s("ba", "bague", 5, { pinned: true }),
+      s("bo", "BOSS mb8-attack-research — décompilation APK", 4.7 * D, {
+        pinned: true,
+        isSubagent: true,
+      }),
+      s("no", "noel", 0, { status: "idle" }),
+      s("nm", "Newmiband", 1.9 * D, { status: "error" }),
+      s("bt", "Batterie : écran/DPU", 0, { status: "idle", isSubagent: true }),
+      s("ca", "Montre : appli Carte", 0, { status: "idle", isSubagent: true }),
+      s("ep", "Écho : petites coquilles", 2, { isSubagent: true }),
+      s("au", "Audit sécurité (lecture seule) — risque de briquage", 1.9 * D, {
+        status: "error",
+        isSubagent: true,
+      }),
+      s("ra", "Revue adverse LFM3 (hydrogène medium)", 26, { isSubagent: true }),
+      s("je", "Je veux qu'on continue le projet ajucode.", 5 * D, { status: "idle" }),
+      s("te", "T'es là ?", 6 * D, { status: "idle" }),
+    ];
+    const titles = buildVoiceSessionListing(real, { now: NOW, limit: 20 }).sessions.map(
+      (x) => x.title,
+    );
+    expect(new Set(titles)).toEqual(
+      new Set([
+        "ajucode",
+        "Montre",
+        "homelab",
+        "Satellites ESP",
+        "Écho firmware",
+        "bague",
+        "noel",
+        "Batterie : écran/DPU",
+        "Montre : appli Carte",
+      ]),
+    );
   });
 
   it("caps the list and reports how many are hidden", () => {
     const res = buildVoiceSessionListing(POOL, { now: NOW, limit: 4 });
     expect(res.sessions).toHaveLength(4);
-    expect(res.count_total).toBe(5);
-    expect(res.hidden).toBe(1);
+    expect(res.hidden).toBe(res.count_total - 4);
   });
 
   it("puts sessions waiting for Julien first, then running ones, with readable states", () => {
@@ -93,14 +128,14 @@ describe("buildVoiceSessionListing", () => {
     expect(idle[0]).toMatchObject({ title: "Question ouverte", status: "waiting" });
   });
 
-  it("keeps a pinned session even if its title looks disposable", () => {
+  it("drops disposable titles even pinned (Julien : pas besoin de BOSS)", () => {
     const res = buildVoiceSessionListing(
-      [s("m1", "Audit sécurité", 100, { pinned: true, status: "idle" })],
+      [s("m1", "BOSS mb8 — OTA", 1, { pinned: true, status: "idle" })],
       {
         now: NOW,
       },
     );
-    expect(res.count_total).toBe(1);
+    expect(res.count_total).toBe(0);
   });
 });
 

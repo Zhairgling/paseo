@@ -5,12 +5,11 @@ import type { VoiceSessionCandidate } from "./voice-session-resolver";
  * included, so « mets la session satellite » finds them: 139 on 04/12), far too many to list. Julien
  * wants « les conversations dont je m'occupe en ce moment », not only pinned or running ones.
  *
- * A session is relevant when it is waiting for him or running, or open (not closed) unless its title marks it
- * as disposable (BOSS #, audits, reviews, tests) and it is not pinned. Closed sessions are never listed (04/12).
+ * Which ones: see isRelevantVoiceSession (rule validated by Julien on 04/12).
  * Order: waiting, running, then most recent activity first.
  */
-export const RECENT_WINDOW_MS = 24 * 60 * 60 * 1000;
-export const MAX_LISTED_SESSIONS = 6;
+export const RECENT_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
+export const MAX_LISTED_SESSIONS = 10;
 
 const DISPOSABLE_TITLE =
   /^\s*(boss\b|revue\b|audit\b|recherche\s*:|test\b|tests\b|essai\b|tmp\b|jetable)/i;
@@ -50,16 +49,23 @@ function basename(path: string): string {
 }
 
 /**
- * 04/12 (Julien : « ça n'existe pas, les bonnes sessions ») : a closed session is never « en cours », pinned or
- * not ; the open ones are (running, idle with the agent loaded, waiting for him, in error), disposable titles
- * (BOSS, audits…) only when pinned. `now` is kept for callers ranking by recent activity.
+ * Règle validée par Julien le 04/12 (liste proposée sur ses vraies sessions, « la liste semble bonne ») :
+ * - épinglées, même fermées ;
+ * - lancées par lui (pas de parent), ouvertes ou fermées, actives depuis moins de 3 jours (sauf en erreur) ;
+ * - lancées par une autre session mais encore OUVERTES : celles à qui il parle (« Batterie : écran/DPU » lancée
+ *   par Montre) ; les sous-sessions fermées sont des tâches déléguées terminées ;
+ * - jamais les titres jetables (BOSS, audits, revues, recherches, tests…), même épinglés (« pas besoin de BOSS »).
+ * Une session qui attend sa réponse est toujours gardée.
  */
-export function isRelevantVoiceSession(c: VoiceSessionCandidate, _now: number): boolean {
+export function isRelevantVoiceSession(c: VoiceSessionCandidate, now: number): boolean {
   const state = voiceSessionState(c);
-  if (state === "waiting" || state === "running") return true;
-  if (c.status.toLowerCase() === "closed") return false;
-  if (c.pinned) return true;
-  return !DISPOSABLE_TITLE.test(c.title ?? "");
+  if (DISPOSABLE_TITLE.test(c.title ?? "")) return state === "waiting";
+  if (state === "waiting" || c.pinned) return true;
+  const closed = c.status.toLowerCase() === "closed";
+  if (c.isSubagent) return !closed;
+  if (state === "error") return false;
+  if (state === "running") return true;
+  return c.lastActivityAt != null && now - c.lastActivityAt <= RECENT_WINDOW_MS;
 }
 
 function matchesStatus(state: VoiceSessionState, filter: string): boolean {
