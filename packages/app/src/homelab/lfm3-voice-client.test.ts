@@ -84,8 +84,14 @@ describe("lfm3-voice-client tool bridge", () => {
 
     expect(spy).not.toHaveBeenCalled();
     expect(res.count).toBe(2);
-    expect(res.count_total).toBe(2);
-    expect(res.hidden).toBe(0);
+    // Only the keys the model learned (fr7): ok, count, sessions[{id, title, folder, status}].
+    expect(Object.keys(res).sort()).toEqual(["count", "ok", "sessions"]);
+    expect(Object.keys((res.sessions as object[])[0]).sort()).toEqual([
+      "folder",
+      "id",
+      "status",
+      "title",
+    ]);
     expect((res.sessions as Array<{ title: string }>)[0].title).toBe("Montre Core 5");
     spy.mockRestore();
   });

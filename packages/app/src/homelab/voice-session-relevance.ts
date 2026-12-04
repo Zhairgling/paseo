@@ -21,8 +21,8 @@ export interface ListedVoiceSession {
   id: string;
   title: string;
   folder: string;
-  state: string;
-  pinned: boolean;
+  /** Same words as the fr7 training data (running / idle), plus waiting = needs Julien's answer. */
+  status: VoiceSessionState;
 }
 
 export interface VoiceSessionListing {
@@ -38,13 +38,6 @@ export function voiceSessionState(c: VoiceSessionCandidate): VoiceSessionState {
   if (status === "error") return "error";
   return "idle";
 }
-
-const STATE_LABEL: Record<VoiceSessionState, string> = {
-  waiting: "attend ta réponse",
-  running: "en cours",
-  error: "en erreur",
-  idle: "au repos",
-};
 
 /** « Écho firmware (reprise 4830d03) » → « Écho firmware ». */
 export function shortVoiceTitle(title: string | null | undefined, fallback: string): string {
@@ -101,8 +94,7 @@ export function buildVoiceSessionListing(
       id: c.id.slice(0, 7),
       title: shortVoiceTitle(c.title, basename(c.cwd)),
       folder: basename(c.cwd),
-      state: STATE_LABEL[voiceSessionState(c)],
-      pinned: c.pinned,
+      status: voiceSessionState(c),
     })),
   };
 }

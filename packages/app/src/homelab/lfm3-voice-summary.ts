@@ -81,7 +81,9 @@ function describeSuccess(entry: Lfm3ToolLogEntry): string {
     case "read_markdown":
       return withTitle("Document lu", text(output.file));
     case "scroll":
-      return text(args.direction) === "up" ? "Défilement vers le haut" : "Défilement vers le bas";
+      return ["up", "top"].includes(text(args.direction))
+        ? "Défilement vers le haut"
+        : "Défilement vers le bas";
     case "point_on_screen":
       return withTitle("Montré", text(output.target));
     default:

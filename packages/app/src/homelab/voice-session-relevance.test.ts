@@ -68,13 +68,13 @@ describe("buildVoiceSessionListing", () => {
     );
     expect(res.sessions[0]).toMatchObject({
       title: "Question ouverte",
-      state: "attend ta réponse",
+      status: "waiting",
     });
     expect(res.sessions[1]).toMatchObject({
       title: "Colab lourd",
-      state: "en cours",
+      status: "running",
     });
-    expect(res.sessions[2].state).toBe("au repos");
+    expect(res.sessions[2].status).toBe("idle");
   });
 
   it("filters by status", () => {

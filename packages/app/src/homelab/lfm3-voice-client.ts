@@ -108,8 +108,9 @@ async function runListSessionsTool(
   // Only what Julien is busy with (voice-session-relevance.ts); switch_session still finds the rest.
   const all = listVoiceSessionCandidates();
   if (all.length > 0) {
-    const listing = buildVoiceSessionListing(all, { status: statusFilter });
-    return { ok: true, count: listing.sessions.length, ...listing };
+    // Exactly the shape the model learned (fr7 data, experiments/contrat_outils.py): ok, count, sessions.
+    const { sessions } = buildVoiceSessionListing(all, { status: statusFilter });
+    return { ok: true, count: sessions.length, sessions };
   }
   const team = await homelabFetchJson<HomelabTeamView>(target, "/api/homelab/team");
   const agents = (team.agents ?? []).filter((a) => matchesStatusFilter(a.status, statusFilter));
