@@ -304,20 +304,27 @@ function pickLiveSession(
   return null;
 }
 
-/** Same best score on several sessions: pinned, then open, then live / closest title (else ask). */
+/**
+ * Same best score on several sessions. 04/12 : « la session montre » opened an old closed « montre » (pinned)
+ * instead of the running « Montre », « ajucode » a closed « Je veux qu'on continue le projet ajucode. ».
+ * Order: the one live session (open and pinned / waiting / running / active in 24 h), then the one open
+ * session, then the one pinned, then the closest title; otherwise ask.
+ */
 function breakNameTie(
   top: Scored[],
   nameTokens: string[],
   now: number,
 ): VoiceSessionCandidate | null {
-  const pinnedTop = top.filter((s) => s.candidate.pinned);
-  // Same name twice ("Montre" and an older "Montre" left open): the pinned one is the live one.
-  if (pinnedTop.length === 1) return pinnedTop[0].candidate;
-  // Closed sessions stay reachable (the sidebar lists them), but an open one with the same
-  // name is the live one.
-  const openTop = top.filter((s) => s.candidate.status !== "closed");
-  if (openTop.length === 1 && top.length > 1) return openTop[0].candidate;
-  return pickLiveSession(top, nameTokens, now);
+  const open = top.filter((s) => s.candidate.status !== "closed");
+  const live = open.filter((s) => isRelevantVoiceSession(s.candidate, now));
+  if (live.length === 1) return live[0].candidate;
+  if (open.length === 1 && top.length > 1) return open[0].candidate;
+  let pool = top;
+  if (live.length > 1) pool = live;
+  else if (open.length > 1) pool = open;
+  const pinned = pool.filter((s) => s.candidate.pinned);
+  if (pinned.length === 1) return pinned[0].candidate;
+  return pickLiveSession(pool, nameTokens, now);
 }
 
 function byRank(a: Scored, b: Scored): number {

@@ -222,3 +222,42 @@ describe("resolveVoiceSession picks the live session among look-alikes (04/12)",
     expect(res.kind === "match" && res.session.id).toBe("d4");
   });
 });
+
+describe("resolveVoiceSession never prefers a closed session over a live one (essai du 04/12)", () => {
+  const NOW = 1_800_000_000_000;
+  const c = (
+    id: string,
+    title: string,
+    status: string,
+    extra: Partial<VoiceSessionCandidate> = {},
+  ): VoiceSessionCandidate => ({
+    serverId: "s",
+    id,
+    title,
+    cwd: "/home/julienc/Documents/GitHub",
+    status,
+    pinned: false,
+    ...extra,
+  });
+
+  it("« la session montre » opens the running Montre, not the old closed pinned « montre »", () => {
+    const pool = [
+      c("53653ab4", "montre", "closed", { pinned: true, lastActivityAt: NOW - 8 * 86_400_000 }),
+      c("5a869a2e", "Montre", "running", { lastActivityAt: NOW - 60_000 }),
+    ];
+    const res = resolveVoiceSession("la session montre", pool, { now: NOW });
+    expect(res.kind === "match" && res.session.id).toBe("5a869a2e");
+  });
+
+  it("« ajucode » opens the open ajucode session, not a closed one mentioning ajucode", () => {
+    const pool = [
+      c("7ad6c44a", "Je veux qu'on continue le projet ajucode.", "closed", { pinned: true }),
+      c("59a02469", "ajucode (reprise 54a367c1)", "idle", {
+        pinned: true,
+        lastActivityAt: NOW - 60_000,
+      }),
+    ];
+    const res = resolveVoiceSession("ajucode", pool, { now: NOW });
+    expect(res.kind === "match" && res.session.id).toBe("59a02469");
+  });
+});
