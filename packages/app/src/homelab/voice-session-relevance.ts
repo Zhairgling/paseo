@@ -62,7 +62,8 @@ function matchesStatus(state: VoiceSessionState, filter: string): boolean {
     case "running":
       return state === "running";
     case "idle":
-      return state === "idle";
+      // fr7 asks « idle » for « qui a besoin de moi » : a session waiting for Julien is idle too.
+      return state === "idle" || state === "waiting";
     case "waiting":
     case "attente":
       return state === "waiting";

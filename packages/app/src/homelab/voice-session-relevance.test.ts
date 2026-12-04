@@ -88,6 +88,12 @@ describe("buildVoiceSessionListing", () => {
     expect(buildVoiceSessionListing(POOL, { now: NOW, status: "waiting" }).count_total).toBe(0);
   });
 
+  it("keeps sessions waiting for Julien under the idle filter (fr7: « qui a besoin de moi » → idle)", () => {
+    const pool = [...POOL, s("w1", "Question ouverte", 3, { status: "idle", awaitingUser: true })];
+    const idle = buildVoiceSessionListing(pool, { now: NOW, status: "idle" }).sessions;
+    expect(idle[0]).toMatchObject({ title: "Question ouverte", status: "waiting" });
+  });
+
   it("keeps a pinned session even if its title looks disposable", () => {
     const res = buildVoiceSessionListing([s("m1", "Audit sécurité", 100, { pinned: true })], {
       now: NOW,
