@@ -1,3 +1,5 @@
+import { speakNumbers } from "./french-numbers";
+
 /**
  * What the « lire » button hands to the TTS voice: an agent message rewritten as plain French prose.
  * The native engine splits on line breaks and sentence ends (and turns « : » and « ; » into commas), so every
@@ -68,12 +70,19 @@ function spokenInline(text: string): string {
   out = out.replace(/(?<![\d/])([1-9]\d*)\/([1-9]\d*)(?![\d/])/g, (m, a: string, b: string) =>
     Number(a) <= Number(b) ? `${a} sur ${b}` : m,
   );
-  return out
-    .replace(/[*~#]+|(?<![\w])_+|_+(?![\w])/g, "")
-    .replace(/\(\s*\)/g, "")
-    .replace(/\s+([.,!?…])/g, "$1")
-    .replace(/\s+/g, " ")
-    .trim();
+  return (
+    speakNumbers(out)
+      .replace(/[*~#]+|(?<![\w])_+|_+(?![\w])/g, "")
+      .replace(/\(\s*\)/g, "")
+      // The voice drops parentheses without pausing: say the aside between commas.
+      .replace(/\s*\(\s*/g, ", ")
+      .replace(/\s*\)/g, ",")
+      .replace(/,\s*(?=[.,!?…:;])/g, "")
+      .replace(/^,\s*|,$/g, "")
+      .replace(/\s+([.,!?…])/g, "$1")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
 }
 
 function asSentence(text: string): string {
