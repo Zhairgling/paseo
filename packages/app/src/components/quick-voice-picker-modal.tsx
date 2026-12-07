@@ -5,8 +5,9 @@ import { PressHighlight } from "@/components/ui/press-highlight";
 import { useOnDeviceSpeechStore, type TtsEnginePreference } from "@/stores/ondevice-speech-store";
 import type { Theme } from "@/styles/theme";
 import { restartReadAloud } from "@/utils/read-aloud";
+import { prepareTextForSpeech } from "@/utils/speech-text";
 import { Check, Download, Volume2 } from "lucide-react-native";
-import { memo, useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import type { PocketVoiceId, SupertonicVoiceId } from "../../modules/aju-ondevice-speech";
@@ -176,6 +177,39 @@ const SpeedChip = memo(function SpeedChip({
   );
 });
 
+/** The exact text the « lire » button sends to the voice, to see how a message was reworded. */
+const SpokenTextPreview = memo(function SpokenTextPreview({
+  target,
+}: {
+  target: QuickVoicePickerTarget;
+}) {
+  const [open, setOpen] = useState(false);
+  const toggle = useCallback(() => setOpen((value) => !value), []);
+  const text = useMemo(
+    () => (open ? prepareTextForSpeech(target.getContent() ?? "") : ""),
+    [open, target],
+  );
+  return (
+    <View>
+      <PressHighlight
+        onPress={toggle}
+        style={styles.systemRow}
+        accessibilityRole="button"
+        testID="quick-voice-show-text"
+      >
+        <Text style={styles.voiceName}>
+          {open ? "Masquer le texte lu" : "Voir le texte envoyé à la voix"}
+        </Text>
+      </PressHighlight>
+      {open ? (
+        <Text selectable style={styles.spokenText} testID="quick-voice-spoken-text">
+          {text}
+        </Text>
+      ) : null}
+    </View>
+  );
+});
+
 export const QuickVoicePickerHost = memo(function QuickVoicePickerHost() {
   const target = useSyncExternalStore(subscribeTarget, getTargetSnapshot, getTargetSnapshot);
   const ensureInitialized = useOnDeviceSpeechStore((s) => s.ensureInitialized);
@@ -268,6 +302,7 @@ export const QuickVoicePickerHost = memo(function QuickVoicePickerHost() {
       testID="quick-voice-picker-sheet"
     >
       <View style={styles.container}>
+        {target ? <SpokenTextPreview key={target.speakId} target={target} /> : null}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Pocket TTS FR (local)</Text>
           {!pocketReady ? (
@@ -361,6 +396,12 @@ export const QuickVoicePickerHost = memo(function QuickVoicePickerHost() {
 });
 
 const styles = StyleSheet.create((theme) => ({
+  spokenText: {
+    marginTop: theme.spacing[2],
+    fontSize: theme.fontSize.sm,
+    lineHeight: theme.fontSize.sm * 1.5,
+    color: theme.colors.foreground,
+  },
   container: {
     gap: theme.spacing[3],
     paddingBottom: theme.spacing[2],
