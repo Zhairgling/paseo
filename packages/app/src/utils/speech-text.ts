@@ -78,7 +78,7 @@ function spokenInline(text: string): string {
       .replace(/\s*\(\s*/g, ", ")
       .replace(/\s*\)/g, ",")
       .replace(/,\s*(?=[.,!?…:;])/g, "")
-      .replace(/^,\s*|,$/g, "")
+      .replace(/^\s*,\s*|\s*,\s*$/g, "")
       .replace(/\s+([.,!?…])/g, "$1")
       .replace(/\s+/g, " ")
       .trim()
