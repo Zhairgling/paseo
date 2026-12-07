@@ -24,8 +24,6 @@ import kotlin.math.pow
 
 class AudioEngine (context: Context) {
     private val SAMPLE_RATE = 16000
-    /** Réduction de bruit Android (essai du 04/12 : coupée, voir startRecording). */
-    private val NOISE_SUPPRESSION = false
     private val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
     private val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
 
@@ -342,14 +340,11 @@ class AudioEngine (context: Context) {
             }
         }
 
-        // Essai du 04/12 (fork ajucode) : réduction de bruit Android COUPÉE, annulation d'écho gardée.
-        // Sur la tablette (HEY3_W00) la chaîne voix met le micro à zéro pendant que l'assistant parle
-        // (plages de zéros numériques jusqu'à 480 ms) : on ne peut pas le couper à la voix.
         if (NoiseSuppressor.isAvailable()){
             noiseSuppressor = NoiseSuppressor.create(audioRecord.audioSessionId)
             if (noiseSuppressor != null) {
-                noiseSuppressor?.enabled = NOISE_SUPPRESSION
-                Log.i("AudioEngine", "Noise Suppressor present, enabled=$NOISE_SUPPRESSION")
+                noiseSuppressor?.enabled = true
+                Log.i("AudioEngine", "Noise Suppressor enabled")
             }
         }
 
@@ -498,7 +493,7 @@ class AudioEngine (context: Context) {
             noiseSuppressor?.enabled = false
         } else {
             echoCanceler?.enabled = true
-            noiseSuppressor?.enabled = NOISE_SUPPRESSION
+            noiseSuppressor?.enabled = true
         }
     }
 

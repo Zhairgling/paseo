@@ -19,6 +19,7 @@ import {
 } from "@/homelab/api";
 import { computeColabGpuMetrics } from "@/homelab/colab-metrics";
 import { registerTeamTabController } from "@/homelab/app-control-bridge";
+import { FORK_VOICE_ASSISTANT_IN_COMPOSER } from "@/homelab/fork-features";
 import { Lfm3VoicePanel } from "@/homelab/lfm3-voice-panel";
 import { HomelabStatsAndControlPanel } from "@/homelab/stats-panel";
 import { HomelabScenarioLauncher, HomelabTemplatesCrudPanel } from "@/homelab/templates-manager";
@@ -303,7 +304,7 @@ function TeamScreenContent(): ReactElement {
 
       {tab === "stats" ? (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.gpuContent}>
-          <Lfm3VoicePanel target={target} />
+          {FORK_VOICE_ASSISTANT_IN_COMPOSER ? <Lfm3VoicePanel target={target} /> : null}
           <HomelabStatsAndControlPanel target={target} />
         </ScrollView>
       ) : null}
