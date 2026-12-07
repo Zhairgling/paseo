@@ -28,8 +28,8 @@ describe("applyVoiceCommands", () => {
     );
     expect(applyVoiceCommands("C'est génial ! Point d'exclamation")).toBe("C'est génial !");
     expect(applyVoiceCommands("Voilà. Point.")).toBe("Voilà.");
-    expect(applyVoiceCommands("Ligne une nouvelle ligne ligne deux point")).toBe(
-      "Ligne une\nLigne deux.",
+    expect(applyVoiceCommands("Première ligne nouvelle ligne ligne deux point")).toBe(
+      "Première ligne\nLigne deux.",
     );
     expect(applyVoiceCommands("Première ligne à la ligne deuxième ligne")).toBe(
       "Première ligne\nDeuxième ligne",

@@ -10,7 +10,7 @@
  */
 
 const DETERMINER_BEFORE_POINT_RE =
-  /(?:^|[\s'’(["«])(?:le|un|ce|mon|ton|son|quel|bon|mauvais|autre|premier|dernier|deuxième|second|seul|chaque|aucun|du|au|à|en|sans)$/i;
+  /(?:^|[\s'’(["«])(?:le|un|ce|mon|ton|son|quel|bon|mauvais|autre|premier|dernier|deuxième|second|seul|chaque|aucun|du|au|à|en|sans|cet|petit|grand|gros|même|meilleur|nouveau|notre|votre|leur|nul)$/i;
 
 const NOUN_COMPLEMENT_AFTER_POINT_RE =
   /^\s*(?:important|importante|essentiel|essentielle|crucial|cruciale|commun|faible|fort|final|mort|fixe|chaud|noir|blanc|rouge|bleu|vert|central|culminant|nommé|nommée|barre|de\s+vue|d['’]appui|d['’]arrêt|d['’]ancrage|d['’]orgue|d['’]honneur|sur\s+le|sur\s+ce|sur\s+la|sur\s+les)\b/i;
@@ -59,7 +59,7 @@ const COMMAND_PATTERNS: CommandPattern[] = [
     regex: /nouvelle\s+ligne/gi,
     replacement: "\n",
     guard: (text, start, end) =>
-      !DETERMINER_BEFORE_NOUVELLE_LIGNE_RE.test(text.slice(0, start)) &&
+      !DETERMINER_BEFORE_NOUVELLE_LIGNE_RE.test(text.slice(0, start).trimEnd()) &&
       !/^\s*(?:de|du|dans|sur)\b/i.test(text.slice(end)),
   },
   {
@@ -83,7 +83,7 @@ const COMMAND_PATTERNS: CommandPattern[] = [
   {
     regex: /virgule/gi,
     replacement: ",",
-    guard: (text, start) => !DETERMINER_BEFORE_VIRGULE_RE.test(text.slice(0, start)),
+    guard: (text, start) => !DETERMINER_BEFORE_VIRGULE_RE.test(text.slice(0, start).trimEnd()),
   },
   {
     // "point" -> ".", only when not part of a normal French nominal phrase
@@ -91,7 +91,7 @@ const COMMAND_PATTERNS: CommandPattern[] = [
     replacement: ".",
     guard: (text, start, end) => {
       const prefix = text.slice(0, start);
-      if (DETERMINER_BEFORE_POINT_RE.test(prefix)) {
+      if (DETERMINER_BEFORE_POINT_RE.test(prefix.trimEnd())) {
         return false;
       }
       const suffix = text.slice(end);
@@ -157,7 +157,8 @@ function normalizeSpacingAndCase(text: string): string {
     .replace(/[ \t]{2,}/g, " ")
     // Collapse >2 newlines
     .replace(/\n{3,}/g, "\n\n")
-    .trim();
+    // Keep leading/trailing newlines: a pause often follows "à la ligne".
+    .replace(/^[ \t]+|[ \t]+$/g, "");
 
   // Capitalize first letter after ., ?, !, or newline
   result = result.replace(

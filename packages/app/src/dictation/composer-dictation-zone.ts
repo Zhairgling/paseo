@@ -36,32 +36,28 @@ function adjustInitialCase(text: string, capitalize: boolean): string {
   return text.replace(/^([\p{Lu}])/u, (_m, c: string) => c.toLowerCase());
 }
 
-function joinSegments(segments: readonly string[], partial: string): string {
-  const parts: string[] = [];
-  for (const seg of segments) {
-    const clean = seg.trim();
-    if (clean.length > 0) {
-      parts.push(clean);
-    }
-  }
-  const cleanPartial = partial.trim();
-  if (cleanPartial.length > 0) {
-    parts.push(cleanPartial);
-  }
-  if (parts.length === 0) return "";
+/** Appends dictated text, merging punctuation and line breaks spoken after a pause. */
+function appendPiece(left: string, right: string): string {
+  if (!left) return right;
+  if (!right) return left;
+  if (right.startsWith("\n")) return `${left.replace(/[ \t]+$/, "")}${right}`;
+  const punct = right.match(/^[.,!?;:]/)?.[0];
+  if (!punct) return /\s$/.test(left) ? `${left}${right}` : `${left} ${right}`;
 
-  let combined = parts[0];
-  for (let i = 1; i < parts.length; i += 1) {
-    const next = parts[i];
-    const endsWithNewline = combined.endsWith("\n");
-    const startsWithPunct = /^[.,!?;:]/.test(next);
-    if (endsWithNewline || startsWithPunct) {
-      combined += next;
-    } else {
-      combined += ` ${next}`;
-    }
+  let base = left.replace(/[ \t]+$/, "");
+  if ((punct === "." || punct === ",") && /[!?]$/.test(base)) {
+    return appendPiece(base, right.slice(1).replace(/^[ \t]+/, ""));
   }
-  return combined;
+  // The spoken mark replaces the one the model added at the pause.
+  base = base.replace(/[ \t]*[.,]$/, "");
+  const frenchSpace = /[?!:;]/.test(punct) && base.length > 0 && !base.endsWith("\n");
+  return `${base}${frenchSpace ? " " : ""}${right}`;
+}
+
+function joinSegments(segments: readonly string[], partial: string): string {
+  return [...segments, partial]
+    .map((piece) => (piece ?? "").replace(/^[ \t]+|[ \t]+$/g, ""))
+    .reduce(appendPiece, "");
 }
 
 /**
@@ -99,16 +95,14 @@ export function renderDictationZone(zone: DictationZoneSnapshot): RenderedDictat
   const capitalize = shouldCapitalizeStart(zone.prefix);
   const body = adjustInitialCase(rawBody, capitalize);
 
-  const needsLeadingSpace =
-    zone.prefix.length > 0 && !/[\s\n]$/.test(zone.prefix) && !/^[.,!?;:\n]/.test(body);
-  const leadingPad = needsLeadingSpace ? " " : "";
+  const head = appendPiece(zone.prefix, body);
 
   const needsTrailingSpace =
     zone.suffix.length > 0 && !/^[\s\n.,!?;:)\]"'»]/.test(zone.suffix) && !/[\s\n]$/.test(body);
   const trailingPad = needsTrailingSpace ? " " : "";
 
-  const text = `${zone.prefix}${leadingPad}${body}${trailingPad}${zone.suffix}`;
-  const cursor = zone.prefix.length + leadingPad.length + body.length;
+  const text = `${head}${trailingPad}${zone.suffix}`;
+  const cursor = head.length;
 
   return {
     text,
