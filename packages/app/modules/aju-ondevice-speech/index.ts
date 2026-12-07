@@ -63,6 +63,7 @@ declare class AjuOnDeviceSpeechNativeModule extends NativeModule<AjuOnDeviceSpee
   speak(text: string, options: SpeakOptions): Promise<boolean>;
   stopSpeaking(): void;
   synthesizeToWav(text: string, options: SpeakOptions, outPath: string): Promise<number>;
+  prepareSpeechText(markdown: string): string;
 }
 
 const nativeModule =

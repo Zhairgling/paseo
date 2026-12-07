@@ -1,0 +1,3 @@
+android/src/main/jniLibs/
+rust/target/
+rust/Cargo.lock

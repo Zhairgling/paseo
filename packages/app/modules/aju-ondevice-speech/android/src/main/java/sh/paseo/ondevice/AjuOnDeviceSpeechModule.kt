@@ -178,6 +178,10 @@ class AjuOnDeviceSpeechModule : Module() {
       engine?.stopSpeaking()
     }
 
+    Function("prepareSpeechText") { markdown: String ->
+      IrisTexteBridge.preparerDocument(markdown)
+    }
+
     AsyncFunction("synthesizeToWav") { text: String, options: Map<String, Any?>, outPath: String, promise: Promise ->
       speechExecutor.submit {
         try {

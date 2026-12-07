@@ -1,0 +1,13 @@
+[package]
+name = "aju-iris-texte-jni"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "iris_texte_jni"
+crate-type = ["cdylib"]
+
+[dependencies]
+iris-texte = { path = "../../../../../../irisv2/crates/iris-texte" }
+jni = "0.21"

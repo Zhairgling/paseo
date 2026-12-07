@@ -17,8 +17,11 @@ Session : « ajucode (reprise 54a367c1) », Claude. Lis aussi `CLAUDE.md` (règl
   - Permissions pour sessions avec `paseo.parent-agent-id` : jamais filtrées (`shouldDeliverLocalPermissionNotification`).
 - APK `c379d1c1d` compilé sur le Mac (`~/lfm3-colab/apk/paseo-c379d1c1d.apk`, sha256 `eb98904381857a4b87e58c927622ad68fe24e0e6ebaf07cf60498af59597ed3b`), en attente du feu vert de Julien pour installation sur Magic V6 (`PNM_N49`) et tablette Honor (`HEY3_W00`).
 - 07/12 : **LFM3 entièrement retiré** de l'app (`4dce34881`, 26 fichiers, ~4200 lignes ; historique dans git, serveur et notes dans `~/Documents/GitHub/lfm3-audio-rust-poc`). Boutons dictée et mode vocal d'origine revenus.
-- 07/12 : **bouton « Lire »** (Pocket TTS sur l'appareil, voix Iris) : texte préparé par `packages/app/src/utils/speech-text.ts` (tableaux en phrases, une phrase par titre/puce, unités dites, chemins et hash retirés) ; appui long sur Lire → « Voir le texte envoyé à la voix » (`39508fd45`). Tests : `speech-text.test.ts`.
+- 07/12 : **préparation vocale unifiée avec `irisv2` (`crates/iris-texte`)** :
+  - Petit crate JNI `packages/app/modules/aju-ondevice-speech/rust` (`libiris_texte_jni.so`, `aarch64-linux-android` via `cargo-ndk`) + `IrisTexteBridge.kt` + méthode synchrone `prepareSpeechText` sur `AjuOnDeviceSpeech`.
+  - `scripts/build-texte.sh` reconstruit le `.so` depuis `irisv2` (branche `texte-partage` par défaut en attendant la fusion dans `main`) avant le build Gradle sur le Mac ; aucun binaire commité.
+  - `utils/speech-text.ts`, `utils/french-numbers.ts` et `speech-text.test.ts` supprimés ; `utils/read-aloud.ts` appelle `prepareSpeechText` sur Android (repli léger hors Android), et « Voir le texte envoyé à la voix » (`quick-voice-picker-modal.tsx`) affiche le résultat réel du natif. `OnDeviceSpeechCatalog.normalizeTextForPocketFr` reste idempotent sur la sortie préparée.
 
 ## Comment tester
 
-- `cd packages/app && nice -n 15 npx vitest run app.config.test.ts src/homelab src/notification-open/model.test.ts src/utils/speech-text.test.ts --maxWorkers=2` ; build APK sur le Mac (skill `ajucode-apk-telephone`).
+- `npm --prefix packages/app run typecheck`, `npm run lint -- packages/app/src/utils/read-aloud.ts packages/app/src/components/quick-voice-picker-modal.tsx packages/app/modules/aju-ondevice-speech/index.ts`, et `nice -n 15 npx vitest run app.config.test.ts src/homelab src/notification-open/model.test.ts --maxWorkers=2` ; build `.so` + APK sur le Mac (skill `ajucode-apk-telephone`).

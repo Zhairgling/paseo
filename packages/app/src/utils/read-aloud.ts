@@ -2,8 +2,34 @@ import * as Speech from "expo-speech";
 import { useCallback, useSyncExternalStore } from "react";
 import { trackUsageEvent } from "@/homelab/usage-stats";
 import { resolveActiveOnDeviceTts, useOnDeviceSpeechStore } from "@/stores/ondevice-speech-store";
-import { prepareTextForSpeech } from "@/utils/speech-text";
 import { getOnDeviceSpeechModule } from "../../modules/aju-ondevice-speech";
+
+/** Fallback outside Android when the native iris-texte library is unavailable. */
+function cleanRawSpeechFallback(rawText: string): string {
+  return rawText
+    .replace(/\r\n/g, "\n")
+    .replace(/```[\s\S]*?```/g, "\nBloc de code.\n")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[*_~>#]+/g, " ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{2,}/g, "\n")
+    .trim();
+}
+
+/** Prepares Markdown text for speech using native iris-texte on Android, with a simple cleanup fallback elsewhere. */
+export function prepareTextForSpeech(rawText: string): string {
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    return "";
+  }
+  const native = getOnDeviceSpeechModule();
+  if (native) {
+    return native.prepareSpeechText(trimmed);
+  }
+  return cleanRawSpeechFallback(trimmed);
+}
 
 let activeSpeakingId: string | null = null;
 let speakSequence = 0;
