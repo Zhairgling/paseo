@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IRISV2_DIR="${IRISV2_DIR:-$(dirname "$ROOT_DIR")/irisv2}"
-IRISV2_BRANCH="${IRISV2_BRANCH:-texte-partage}"
+IRISV2_BRANCH="${IRISV2_BRANCH:-main}"
 IRISV2_REMOTE="${IRISV2_REMOTE:-git@github.com:Zhairgling/irisv2.git}"
 
 RUST_CRATE_DIR="$ROOT_DIR/packages/app/modules/aju-ondevice-speech/rust"

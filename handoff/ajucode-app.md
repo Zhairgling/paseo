@@ -19,7 +19,7 @@ Session : « ajucode (reprise 54a367c1) », Claude. Lis aussi `CLAUDE.md` (règl
 - 07/12 : **LFM3 entièrement retiré** de l'app (`4dce34881`, 26 fichiers, ~4200 lignes ; historique dans git, serveur et notes dans `~/Documents/GitHub/lfm3-audio-rust-poc`). Boutons dictée et mode vocal d'origine revenus.
 - 07/12 : **préparation vocale unifiée avec `irisv2` (`crates/iris-texte`)** :
   - Petit crate JNI `packages/app/modules/aju-ondevice-speech/rust` (`libiris_texte_jni.so`, `aarch64-linux-android` via `cargo-ndk`) + `IrisTexteBridge.kt` + méthode synchrone `prepareSpeechText` sur `AjuOnDeviceSpeech`.
-  - `scripts/build-texte.sh` reconstruit le `.so` depuis `irisv2` (branche `texte-partage` par défaut en attendant la fusion dans `main`) avant le build Gradle sur le Mac ; aucun binaire commité.
+  - `scripts/build-texte.sh` reconstruit le `.so` depuis `irisv2` (branche `main`) avant le build Gradle sur le Mac ; aucun binaire commité.
   - `utils/speech-text.ts`, `utils/french-numbers.ts` et `speech-text.test.ts` supprimés ; `utils/read-aloud.ts` appelle `prepareSpeechText` sur Android (repli léger hors Android), et « Voir le texte envoyé à la voix » (`quick-voice-picker-modal.tsx`) affiche le résultat réel du natif. `OnDeviceSpeechCatalog.normalizeTextForPocketFr` reste idempotent sur la sortie préparée.
 
 ## Comment tester
