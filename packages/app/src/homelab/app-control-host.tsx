@@ -12,7 +12,6 @@ import {
   subscribeAppUiSnapshot,
   updateAppUiLocation,
 } from "./app-control-bridge";
-import { registerSharedLfm3Controller } from "./lfm3-voice-shared";
 import { setUsageStatsScreen, setUsageStatsTarget } from "./usage-stats";
 
 interface PolledCommand {
@@ -60,8 +59,6 @@ export function HomelabAppControlHost(): null {
   useEffect(() => {
     setUsageStatsTarget(target);
   }, [target]);
-
-  useEffect(() => registerSharedLfm3Controller(target), [target]);
 
   useEffect(() => {
     const screen = classifyScreen(pathname);

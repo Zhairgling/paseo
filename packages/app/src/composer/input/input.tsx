@@ -188,8 +188,6 @@ export interface MessageInputProps {
   beforeVoiceContent?: React.ReactNode;
   /** The realtime voice mode button, which takes the trailing disc while there is nothing to send. */
   voiceModeContent?: React.ReactNode;
-  /** Replaces the dictation button (homelab fork); the dictation press is handed over. */
-  renderVoiceButton?: (dictation: VoiceButtonSlot) => React.ReactNode;
   /** Primary action to render when the agent is active and the composer has no sendable content. */
   activeActionContent?: React.ReactNode;
   voiceServerId?: string;
@@ -391,11 +389,6 @@ function VoiceButtonIcon({
   const colorMapping = glyphColorMapping(glyph, hovered);
   const Icon = isMutedRealtime ? ThemedMicOff : ThemedMic;
   return <Icon size={glyph.size} strokeWidth={glyph.strokeWidth} uniProps={colorMapping} />;
-}
-
-export interface VoiceButtonSlot {
-  onDictationPress: () => void;
-  isDictationStartEnabled: boolean;
 }
 
 type ShortcutChord = NonNullable<React.ComponentProps<typeof Shortcut>["chord"]>;
@@ -1381,7 +1374,6 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       textReplacement,
       submitLabel,
     } = resolveMessageInputProps(props);
-    const renderVoiceButton = props.renderVoiceButton;
     const { isPaneFocused } = useComposerKeyboardScope();
     const mode = resolveComposerInputMode(inputMode);
     const { t } = useTranslation();
@@ -2373,25 +2365,18 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
             {!isFullscreen && (
               <View style={styles.rightButtonGroup}>
                 {beforeVoiceContent}
-                {renderVoiceButton && mode.showVoice ? (
-                  renderVoiceButton({
-                    onDictationPress: handleVoicePress,
-                    isDictationStartEnabled,
-                  })
-                ) : (
-                  <VoiceButtonTooltip
-                    visible={mode.showVoice}
-                    onVoicePress={handleVoicePress}
-                    isDictationStartEnabled={isDictationStartEnabled}
-                    voiceButtonAccessibilityLabel={voiceButtonAccessibilityLabel}
-                    voiceButtonStyle={voiceButtonStyle}
-                    renderVoiceButtonIcon={renderVoiceButtonIcon}
-                    voiceTooltipText={voiceTooltipText}
-                    isRealtimeVoiceForCurrentAgent={isRealtimeVoiceForCurrentAgent}
-                    voiceMuteToggleKeys={voiceMuteToggleKeys}
-                    dictationToggleKeys={dictationToggleKeys}
-                  />
-                )}
+                <VoiceButtonTooltip
+                  visible={mode.showVoice}
+                  onVoicePress={handleVoicePress}
+                  isDictationStartEnabled={isDictationStartEnabled}
+                  voiceButtonAccessibilityLabel={voiceButtonAccessibilityLabel}
+                  voiceButtonStyle={voiceButtonStyle}
+                  renderVoiceButtonIcon={renderVoiceButtonIcon}
+                  voiceTooltipText={voiceTooltipText}
+                  isRealtimeVoiceForCurrentAgent={isRealtimeVoiceForCurrentAgent}
+                  voiceMuteToggleKeys={voiceMuteToggleKeys}
+                  dictationToggleKeys={dictationToggleKeys}
+                />
                 <View style={styles.trailingDisc}>{sendButton}</View>
               </View>
             )}
@@ -2435,7 +2420,6 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         voiceMuteToggleKeys,
         dictationToggleKeys,
         sendButton,
-        renderVoiceButton,
       ],
     );
     const voiceOverlay = useMemo(

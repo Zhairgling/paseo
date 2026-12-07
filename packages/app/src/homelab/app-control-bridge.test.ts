@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   executeAppControlCommand,
-  formatActivePaseoContext,
   getAppUiSnapshot,
   registerActiveComposerController,
   registerNavigationController,
@@ -93,38 +92,5 @@ describe("app-control-bridge", () => {
     expect(getAppUiSnapshot().activeAgentId).toBe("a2");
     updateAppUiDisplayedAgent({ serverId: "srv", agentId: null, previousAgentId: "a2" });
     expect(getAppUiSnapshot().activeAgentId).toBeNull();
-  });
-});
-
-describe("formatActivePaseoContext", () => {
-  const long =
-    "Premier point réglé, le pont répond bien. Deuxième point : il reste à tester le micro en conditions réelles, avec le bruit de la cuisine et la hotte allumée. Troisième point sans fin visible dans ce pavé qui continue encore longtemps avec du détail inutile pour la voix.";
-  const base = getAppUiSnapshot();
-
-  it("caps long messages to the training order of magnitude, at a sentence end", () => {
-    const ctx = formatActivePaseoContext({
-      ...base,
-      recentMessages: [
-        { role: "user", text: "a ".repeat(200) },
-        { role: "assistant", text: "x".repeat(300) },
-        { role: "assistant", text: long },
-      ],
-    });
-    const lines = ctx.split("\n");
-    const msgLines = lines.filter((l) => /^(user|assistant): /.test(l));
-    expect(msgLines).toHaveLength(2);
-    expect(msgLines[0].length).toBeLessThanOrEqual(130);
-    expect(msgLines[1].length).toBeLessThanOrEqual(212);
-    expect(msgLines[1].endsWith("point :")).toBe(false);
-    expect(msgLines[1].endsWith(".")).toBe(true);
-    expect(ctx.length).toBeLessThanOrEqual(600);
-  });
-
-  it("leaves short contexts untouched", () => {
-    const ctx = formatActivePaseoContext({
-      ...base,
-      recentMessages: [{ role: "assistant", text: "Pont App Control prêt." }],
-    });
-    expect(ctx).toContain("\nassistant: Pont App Control prêt.");
   });
 });

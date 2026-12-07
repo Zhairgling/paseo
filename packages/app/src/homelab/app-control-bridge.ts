@@ -34,17 +34,6 @@ export interface MediaControlHandle {
   showImage: () => boolean;
 }
 
-export interface Lfm3ControlHandle {
-  connect: (options?: { handsFree?: boolean }) => void;
-  disconnect: () => void;
-  sendText: (text: string) => void;
-  cancel: () => void;
-  /** Test hook: a 16 kHz mono PCM16 clip (base64) sent as if the microphone had heard it. */
-  sendAudio: (pcm16kBase64: string, more: boolean) => void;
-  /** Test hook: the voice client state (last reply, tool calls, timings). */
-  getState: () => Record<string, unknown>;
-}
-
 export interface RecentContextMessage {
   role: "user" | "assistant";
   text: string;
@@ -89,7 +78,6 @@ let activeNavigation: NavigationControlHandle | null = null;
 let activeTeamTab: TeamTabControlHandle | null = null;
 let activeScroll: ScrollControlHandle | null = null;
 let activeMedia: MediaControlHandle | null = null;
-let activeLfm3: Lfm3ControlHandle | null = null;
 let lastAssistantMsg: AssistantMessageSummary | null = null;
 let recentContextMessages: RecentContextMessage[] = [];
 
@@ -177,11 +165,6 @@ export function updateAppUiDisplayedAgent(next: {
   });
 }
 
-/** The whole text of the agent's last message on screen, for the voice assistant to read it. */
-export function getLastAssistantMessageText(): string | null {
-  return lastAssistantMsg?.text ?? null;
-}
-
 export function updateRecentContextMessages(messages: RecentContextMessage[]): void {
   recentContextMessages = messages.slice(-3).map((m) => ({
     role: m.role,
@@ -209,13 +192,6 @@ export function registerMediaController(handle: MediaControlHandle | null): () =
       activeMedia = null;
       notifySnapshotListeners();
     }
-  };
-}
-
-export function registerLfm3Controller(handle: Lfm3ControlHandle | null): () => void {
-  activeLfm3 = handle;
-  return () => {
-    if (activeLfm3 === handle) activeLfm3 = null;
   };
 }
 
@@ -394,58 +370,6 @@ function runSpeechCommand(command: string, args: Record<string, unknown>): Recor
   return { ok: true, speakingId: id, length: text.length };
 }
 
-const CONTEXT_ASSISTANT_MAX = 200;
-const CONTEXT_USER_MAX = 120;
-const CONTEXT_TOTAL_MAX = 600;
-
-/** One line, cut at the last sentence end within `max` chars (else at a word, with an ellipsis). */
-export function truncateAtSentence(text: string, max: number): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  if (flat.length <= max) return flat;
-  const head = flat.slice(0, max);
-  const sentenceEnd = Math.max(
-    head.lastIndexOf(". "),
-    head.lastIndexOf("! "),
-    head.lastIndexOf("? "),
-    head.lastIndexOf(" : "),
-  );
-  if (sentenceEnd >= max * 0.4) return head.slice(0, sentenceEnd + 1).trim();
-  const wordEnd = head.lastIndexOf(" ");
-  return `${head.slice(0, wordEnd > max * 0.4 ? wordEnd : max).trim()}…`;
-}
-
-export function formatActivePaseoContext(snap: AppUiSnapshot = getAppUiSnapshot()): string {
-  // Same shape as the LoRA training contexts (lfm3-audio-rust-poc training/DATA_SPEC.md): short
-  // screen name and id, no workspace id; the model read the raw route and ids aloud (29/11).
-  const screen = snap.activeAgentId && snap.screen.includes("workspace/") ? "agent" : snap.screen;
-  const agentId = snap.activeAgentId ? snap.activeAgentId.slice(0, 7) : "none";
-  const header = `[CONTEXTE ACTIF PASEO]\nscreen=${screen} | agentId=${agentId} | title=${snap.activeSessionTitle ?? "none"} | scroll=${snap.scrollPosition} | hasImage=${snap.visibleMedia.hasImage} (${snap.visibleMedia.imageLabel ?? "none"})`;
-  let msgs = "(aucun message récent)";
-  if (snap.recentMessages.length > 0) {
-    // Training contexts hold one or two short lines (median 166 chars in all, max 255): a long
-    // context pushed the first audio from ~0.5 s to 2.4-3 s on the phone (03/12). Keep the last
-    // line of each role, in order, cut at a sentence end; read_aloud keeps the full text elsewhere.
-    const lastOf = (role: RecentContextMessage["role"]) =>
-      snap.recentMessages.filter((m) => m.role === role).slice(-1)[0];
-    const kept = [lastOf("user"), lastOf("assistant")].filter((m): m is RecentContextMessage =>
-      Boolean(m),
-    );
-    kept.sort((a, b) => snap.recentMessages.indexOf(a) - snap.recentMessages.indexOf(b));
-    msgs = kept
-      .map(
-        (m) =>
-          `${m.role}: ${truncateAtSentence(m.text, m.role === "user" ? CONTEXT_USER_MAX : CONTEXT_ASSISTANT_MAX)}`,
-      )
-      .join("\n");
-  } else if (snap.lastAssistantMessage) {
-    msgs = `assistant: ${truncateAtSentence(snap.lastAssistantMessage.textPreview, CONTEXT_ASSISTANT_MAX)}`;
-  }
-  const draftLine = snap.composerDraft
-    ? `composerDraft: ${truncateAtSentence(snap.composerDraft, CONTEXT_USER_MAX)}`
-    : "";
-  return [header, msgs, draftLine].filter(Boolean).join("\n").slice(0, CONTEXT_TOTAL_MAX);
-}
-
 function runUiViewCommand(command: string, args: Record<string, unknown>): Record<string, unknown> {
   if (command === "scroll") {
     const dir = String(args.direction ?? "down") as ScrollDirection;
@@ -464,42 +388,6 @@ function runUiViewCommand(command: string, args: Record<string, unknown>): Recor
     return { ok: opened, imageLabel: activeMedia.getImageLabel() };
   }
   return { ok: false, error: `Commande vue inconnue: ${command}` };
-}
-
-function runLfm3ControlCommand(
-  command: string,
-  args: Record<string, unknown>,
-): Record<string, unknown> {
-  if (!activeLfm3) return { ok: false, error: "Panneau LFM3 non monté" };
-  switch (command) {
-    case "lfm3.connect":
-      // handsFree:false keeps the microphone closed: test clips only, no room sound.
-      activeLfm3.connect({ handsFree: args.handsFree !== false });
-      return { ok: true };
-    case "lfm3.disconnect":
-      activeLfm3.disconnect();
-      return { ok: true };
-    case "lfm3.cancel":
-      activeLfm3.cancel();
-      return { ok: true };
-    case "lfm3.send_text": {
-      const text = String(args.text ?? "").trim();
-      if (!text) return { ok: false, error: "text requis" };
-      activeLfm3.sendText(text);
-      return { ok: true, sent: text };
-    }
-    case "lfm3.send_audio": {
-      const pcm = String(args.pcm16kBase64 ?? "");
-      if (!pcm) return { ok: false, error: "pcm16kBase64 requis" };
-      // `more`: another part follows (the daemon caps a request near 100 kB).
-      activeLfm3.sendAudio(pcm, args.more === true);
-      return { ok: true, bytes: Math.floor((pcm.length * 3) / 4) };
-    }
-    case "lfm3.state":
-      return { ok: true, state: activeLfm3.getState() };
-    default:
-      return { ok: false, error: `Commande LFM3 inconnue: ${command}` };
-  }
 }
 
 export async function executeAppControlCommand(
@@ -527,10 +415,6 @@ export async function executeAppControlCommand(
 
   if (command === "scroll" || command === "show_image") {
     return runUiViewCommand(command, args);
-  }
-
-  if (command.startsWith("lfm3.")) {
-    return runLfm3ControlCommand(command, args);
   }
 
   if (command === "team.switch_tab") {
