@@ -34,6 +34,18 @@ export function prepareTextForSpeech(rawText: string): string {
 let activeSpeakingId: string | null = null;
 let speakSequence = 0;
 const listeners = new Set<() => void>();
+const beforeStartListeners = new Set<() => void>();
+
+/**
+ * Registers a callback invoked right before TTS playback starts
+ * (e.g. to stop active live dictation so it does not transcribe Iris).
+ */
+export function registerBeforeReadAloudListener(listener: () => void): () => void {
+  beforeStartListeners.add(listener);
+  return () => {
+    beforeStartListeners.delete(listener);
+  };
+}
 
 function notify(): void {
   for (const listener of listeners) {
@@ -72,6 +84,13 @@ export function startReadAloud(id: string, rawText: string): void {
   const cleaned = prepareTextForSpeech(rawText);
   if (!cleaned) {
     return;
+  }
+  for (const listener of beforeStartListeners) {
+    try {
+      listener();
+    } catch {
+      // Ignore listener errors so TTS playback always proceeds.
+    }
   }
   trackUsageEvent("speech.read_aloud");
 
