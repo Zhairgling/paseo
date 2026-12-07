@@ -4,6 +4,14 @@ Session : « ajucode (reprise 54a367c1) », Claude. Lis aussi `CLAUDE.md` (règl
 
 ## Où on en est
 
+- 07/12 18:30 : **« Lire » en flux depuis Pocket TTS du MacBook Air (`4b8612d11`), installé sur la tablette (`HEY3_W00`) uniquement** :
+  - `OnDeviceSpeechEngine.kt` (`speak`) envoie `POST http://100.94.219.79:18994/tts` (`{"text","voice":"iris"}`, PCM s16le 24 kHz mono en flux, connexion max 1,5 s) avec lecture immédiate dès les premiers octets, vitesse via `AudioTrack.playbackParams` (`ttsSpeed`), une seule requête HTTP à la fois par appareil, et annulation immédiate (`conn.disconnect()`) sur arrêt, changement de lecture ou démarrage de dictée (`stopReadAloud()` dans `use-live-dictation.ts` et `use-dictation.ts`).
+  - Repli automatique sur Pocket TTS local si le Air échoue (au démarrage ou en cours de lecture sur le morceau non encore joué, sans répéter un morceau déjà entamé ; vitesse ajustée pour ne pas doubler le `PlaybackParams`). Surcharge possible via `air_url=` / `air_timeout_ms=` dans `tts-reglages.txt`.
+  - Mesures tablette (`HEY3_W00`, texte 189 car. / 3 morceaux, vitesse 1,15) :
+    - **Air** : 1er son à **1 292 ms** (vs 2 700–2 900 ms en local). Blancs mesurés entre morceaux : ~1,96 s entre m1 et m2 (stream m1 terminé à 4 479 ms, 1er octet m2 à 5 336 ms) et ~1,20 s entre m2 et m3 (1er octet m3 à 7 858 ms), car le Air synthétise m1 plus lentement que le temps réel (4 401 ms pour 2 400 ms d'audio) et m2 ne part qu'après la fin du flux m1.
+    - **Repli local** (`air_url=http://10.255.255.1:18994`) : bascule après `SocketTimeoutException` (1,5 s), 1er son à **4 280 ms** (1,5 s timeout + 2,7 s synthèse locale), puis m2/m3 en local sans erreur.
+  - Tests : `packages/app/src/utils/read-aloud.test.ts` (3/3 verts).
+
 - 07/12 12:53 : installé sur les deux (`ce16fe7e0`) : nombres/heures/dates/versions en toutes lettres (`utils/french-numbers.ts`), parenthèses = pauses (retour de Julien : heures mal lues).
 
 - 07/12 après-midi : voix d'Iris finalisée par irisv2 mise dans l'app (`b61c8f94f` : `assets/voices/iris.wav` = `fast_equi16_t112_ref.wav`, 16,5 s ; le moteur sherpa du téléphone clone à partir de cet audio, pas du `.safetensors`) + « … # \_ » et virgule finale retirés avant Pocket. APK `~/lfm3-colab/apk/paseo-b61c8f94f.apk` installé le 07/12 à 12 h 28 sur les deux (service actif sur les deux), voix à juger par Julien (modèle et réglages du téléphone différents d'irisv2 : temp 0,45 ; référence peut-être tronquée à ~10 s par sherpa).
