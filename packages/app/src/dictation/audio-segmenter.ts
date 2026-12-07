@@ -171,7 +171,20 @@ export class AudioSegmenter {
       enoughSpeech && this.activeSampleCount >= this.maxSegmentSamples && !isSpeech;
     const reachedHardMax = enoughSpeech && this.activeSampleCount >= this.hardMaxSegmentSamples;
 
-    if (reachedPause || reachedSoftMaxWithMicroPause || reachedHardMax) {
+    // A tap or cough must not keep the segment open: the following silence would
+    // pile up and be sent as one huge block once speech resumes.
+    if (!enoughSpeech && this.trailingSilenceSamples >= this.pauseCommitSamples) {
+      // Long enough to be a short word ("non", "point"): transcribe it anyway.
+      if (this.speechSampleCount >= this.minSpeechSamples / 2) {
+        const short = this.commitActiveSegment(true);
+        if (short) {
+          committedSegments.push(short);
+        }
+      } else {
+        this.commitActiveSegment();
+        this.pushPreRoll(chunk);
+      }
+    } else if (reachedPause || reachedSoftMaxWithMicroPause || reachedHardMax) {
       const committed = this.commitActiveSegment();
       if (committed) {
         committedSegments.push(committed);
@@ -216,8 +229,8 @@ export class AudioSegmenter {
     }
   }
 
-  private commitActiveSegment(): CommittedAudioSegment | null {
-    const canCommit = this.hasPendingSpeech();
+  private commitActiveSegment(force = false): CommittedAudioSegment | null {
+    const canCommit = force || this.hasPendingSpeech();
     const pcm16 = canCommit ? concatInt16Chunks(this.activeChunks, this.activeSampleCount) : null;
     const index = this.nextSegmentIndex;
 
