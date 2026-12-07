@@ -4,12 +4,13 @@ Session : « ajucode (reprise 54a367c1) », Claude. Lis aussi `CLAUDE.md` (règl
 
 ## Où on en est
 
-- 07/12 18:30 : **« Lire » en flux depuis Pocket TTS du MacBook Air (`4b8612d11`), installé sur la tablette (`HEY3_W00`) uniquement** :
-  - `OnDeviceSpeechEngine.kt` (`speak`) envoie `POST http://100.94.219.79:18994/tts` (`{"text","voice":"iris"}`, PCM s16le 24 kHz mono en flux, connexion max 1,5 s) avec lecture immédiate dès les premiers octets, vitesse via `AudioTrack.playbackParams` (`ttsSpeed`), une seule requête HTTP à la fois par appareil, et annulation immédiate (`conn.disconnect()`) sur arrêt, changement de lecture ou démarrage de dictée (`stopReadAloud()` dans `use-live-dictation.ts` et `use-dictation.ts`).
-  - Repli automatique sur Pocket TTS local si le Air échoue (au démarrage ou en cours de lecture sur le morceau non encore joué, sans répéter un morceau déjà entamé ; vitesse ajustée pour ne pas doubler le `PlaybackParams`). Surcharge possible via `air_url=` / `air_timeout_ms=` dans `tts-reglages.txt`.
-  - Mesures tablette (`HEY3_W00`, texte 189 car. / 3 morceaux, vitesse 1,15) :
-    - **Air** : 1er son à **1 292 ms** (vs 2 700–2 900 ms en local). Blancs mesurés entre morceaux : ~1,96 s entre m1 et m2 (stream m1 terminé à 4 479 ms, 1er octet m2 à 5 336 ms) et ~1,20 s entre m2 et m3 (1er octet m3 à 7 858 ms), car le Air synthétise m1 plus lentement que le temps réel (4 401 ms pour 2 400 ms d'audio) et m2 ne part qu'après la fin du flux m1.
-    - **Repli local** (`air_url=http://10.255.255.1:18994`) : bascule après `SocketTimeoutException` (1,5 s), 1er son à **4 280 ms** (1,5 s timeout + 2,7 s synthèse locale), puis m2/m3 en local sans erreur.
+- 07/12 18:46 : **« Lire » sur le pool Pocket du MacBook Air (`7b499e676`), installé sur la tablette (`HEY3_W00`) uniquement** :
+  - `OnDeviceSpeechEngine.kt` (`speak`) envoie `POST http://100.94.219.79:18994/tts` avec `{"text","voice":"iris","priority":"lecture"}` (ne prend pas la place d'Iris dans le pool ; `"voice":"iris"` résout côté serveur vers `--voice iris_voice.safetensors`), PCM s16le 24 kHz mono en flux, connexion max 1,5 s, lecture immédiate dès les premiers octets, vitesse via `AudioTrack.playbackParams` (`ttsSpeed`), 1 requête HTTP à la fois par appareil.
+  - Annulation immédiate à l'arrêt, au changement de lecture ou au lancement de la dictée (`stopReadAloud()` dans `use-live-dictation.ts` et `use-dictation.ts`) : fermeture de `activeAirInput` + `conn.disconnect()` (ce qui coupe la synthèse côté serveur), vérifié via `speech.stop` (m2 coupé en plein flux, m3/m4 jamais lancés).
+  - Repli automatique sur Pocket TTS local si le Air est injoignable (`air_url=http://10.255.255.1:18994` → `SocketTimeoutException` 1,5 s, 1er son à `4 280 ms`) ou échoue en cours de lecture (au morceau non encore joué, sans répéter).
+  - Mesures tablette (`HEY3_W00`, 555 car. / 7 phrases → 4 morceaux, vitesse 1,15, 2 passes espacées de 25 s) :
+    - **Passe 1** : 1er son à **803 ms** (`premier_octet_ms=748`), **0 ms de blanc** entre tous les morceaux (m2 reçu 630 ms avant fin m1, m3 2 461 ms avant fin m2, m4 4 548 ms avant fin m3).
+    - **Passe 2** : 1er son à **527 ms** (`premier_octet_ms=464`), **0 ms de blanc** entre tous les morceaux (m2 reçu 1 035 ms avant fin m1, m3 3 007 ms avant fin m2, m4 4 907 ms avant fin m3).
   - Tests : `packages/app/src/utils/read-aloud.test.ts` (3/3 verts).
 
 - 07/12 12:53 : installé sur les deux (`ce16fe7e0`) : nombres/heures/dates/versions en toutes lettres (`utils/french-numbers.ts`), parenthèses = pauses (retour de Julien : heures mal lues).
