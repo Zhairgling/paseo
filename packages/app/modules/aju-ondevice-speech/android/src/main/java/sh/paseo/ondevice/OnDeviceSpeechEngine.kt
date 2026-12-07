@@ -72,7 +72,7 @@ internal class OnDeviceSpeechEngine(
   fun preloadModel(modelId: String) {
     when (modelId) {
       OnDeviceSpeechCatalog.MODEL_ASR_PARAKEET_V3 -> synchronized(asrLock) { ensureAsrLoaded() }
-      OnDeviceSpeechCatalog.MODEL_TTS_POCKET_FR -> synchronized(ttsLock) { ensurePocketLoaded() }
+      OnDeviceSpeechCatalog.MODEL_TTS_POCKET_FR -> synchronized(ttsLock) { warmUpPocket() }
       OnDeviceSpeechCatalog.MODEL_TTS_SUPERTONIC_3 -> synchronized(ttsLock) { ensureSupertonicLoaded() }
       else -> throw IllegalArgumentException("Modèle inconnu: $modelId")
     }
@@ -474,6 +474,7 @@ internal class OnDeviceSpeechEngine(
     val chunks = OnDeviceSpeechCatalog.splitIntoSpeechChunks(rawText)
     if (chunks.isEmpty()) return
 
+    val startedAt = SystemClock.elapsedRealtime()
     val myGen = ttsGenerationId.incrementAndGet()
     stopAudioTrackOnly()
       emitTtsState("speaking")
@@ -502,7 +503,6 @@ internal class OnDeviceSpeechEngine(
         val ready = ArrayBlockingQueue<FloatArray>(3)
         val done = FloatArray(0)
         val failure = AtomicReference<Throwable?>(null)
-        val startedAt = SystemClock.elapsedRealtime()
         val producer = thread(name = "aju-tts-producer") {
           try {
             for ((index, rawChunk) in chunks.withIndex()) {
@@ -662,6 +662,24 @@ internal class OnDeviceSpeechEngine(
         track.release()
       } catch (_: Throwable) {}
     }
+  }
+
+  /** Loads the model and analyses the Iris voice so the first read does not pay for it. */
+  private fun warmUpPocket() {
+    if (pocketTts != null) return
+    val t0 = SystemClock.elapsedRealtime()
+    val tts = ensurePocketLoaded()
+    val wave = resolvePocketVoice("iris")
+    tts.generateWithConfig(
+      text = "Oui.",
+      config = GenerationConfig(
+        referenceAudio = wave.samples,
+        referenceSampleRate = wave.sampleRate,
+        numSteps = 4,
+        extra = mapOf("temperature" to "0.45", "chunk_size" to "15"),
+      ),
+    )
+    logTiming("voix préparée en ${SystemClock.elapsedRealtime() - t0} ms")
   }
 
   private fun offerUnlessCancelled(

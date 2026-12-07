@@ -31,6 +31,23 @@ export function prepareTextForSpeech(rawText: string): string {
   return cleanRawSpeechFallback(trimmed);
 }
 
+let voiceWarmedUp = false;
+
+/** Loads the on-device voice ahead of the first "Lire", once per app run. */
+function warmUpVoice(): void {
+  if (voiceWarmedUp) return;
+  const config = resolveActiveOnDeviceTts(useOnDeviceSpeechStore.getState());
+  const native = config ? getOnDeviceSpeechModule() : null;
+  if (!config || !native || config.engine === "supertonic-3") return;
+  voiceWarmedUp = true;
+  void native.preloadModel("tts-pocket-fr").catch(() => {
+    voiceWarmedUp = false;
+  });
+}
+
+useOnDeviceSpeechStore.subscribe?.(warmUpVoice);
+warmUpVoice();
+
 let activeSpeakingId: string | null = null;
 let speakSequence = 0;
 const listeners = new Set<() => void>();
