@@ -21,6 +21,7 @@ Session : « ajucode (reprise 54a367c1) », Claude. Lis aussi `CLAUDE.md` (règl
 
 - 07/12 : **service persistant Android & notifications fiables en arrière-plan** (`c379d1c1d`, module Expo local `packages/app/modules/aju-keepalive`) :
   - `AjuKeepaliveService` (`foregroundServiceType="specialUse"`, `START_STICKY`), notification discrète permanente (« ajucode connecté », canal `ajucode_keepalive` importance `MIN`), `PARTIAL_WAKE_LOCK` léger, ticker natif 15 s (`onKeepaliveTick`) + tâche HeadlessJS `AjuKeepaliveTask` pour éviter le gel de `JavaTimerManager`/Choreographer écran éteint.
+- 07/12 soir : `7b499e676` (lecture par le MacBook Air) installé aussi sur le Magic V6.
   - `AjuKeepaliveBootReceiver` (`BOOT_COMPLETED`, `MY_PACKAGE_REPLACED`, `QUICKBOOT_POWERON`) + demande d'exemption d'optimisation de batterie (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`).
   - `packages/app/src/homelab/local-agent-notifications.native.ts` : listener démarré de façon idempotente (`ensureLocalAgentNotificationsStarted`) pour fonctionner aussi en HeadlessJS, et identifiant unique par tour (`done:<serverId>:<agentId>:<turnStamp>`) pour éviter le blocage des notifications répétées d'un même agent au tap.
   - Permissions pour sessions avec `paseo.parent-agent-id` : jamais filtrées (`shouldDeliverLocalPermissionNotification`).
