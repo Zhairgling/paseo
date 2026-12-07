@@ -126,8 +126,13 @@ internal object OnDeviceSpeechCatalog {
       .replace(":", ",")
       .replace("\u2013", ",")
       .replace("\u2014", ",")
+      // Bugs de Pocket mesurés par irisv2 (07/12) : « … », « # », « _ » et la virgule finale font bafouiller.
+      .replace("\u2026", ".")
+      .replace("#", "")
+      .replace("_", " ")
       .replace(Regex("\\s+"), " ")
       .trim()
+      .trimEnd(',', ' ')
     if (s.isEmpty()) return ""
     val first = s[0]
     if (first.isLowerCase()) {
