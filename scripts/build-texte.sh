@@ -25,10 +25,12 @@ if [ -z "${ANDROID_NDK_HOME:-}" ] && [ -d "$HOME/Library/Android/sdk/ndk" ]; the
   export ANDROID_NDK_HOME
 fi
 
-cargo ndk \
-  --manifest-path "$RUST_CRATE_DIR/Cargo.toml" \
-  -t arm64-v8a \
-  -o "$JNI_OUT_DIR" \
-  build --release
+(
+  cd "$RUST_CRATE_DIR"
+  cargo ndk \
+    -t arm64-v8a \
+    -o "$JNI_OUT_DIR" \
+    build --release
+)
 
 ls -lh "$JNI_OUT_DIR/arm64-v8a/libiris_texte_jni.so"
