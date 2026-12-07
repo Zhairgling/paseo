@@ -13,3 +13,7 @@ useDefaultAndroidSdkVersions()
 android {
   namespace "sh.paseo.keepalive"
 }
+
+dependencies {
+  implementation "com.facebook.react:react-android"
+}
