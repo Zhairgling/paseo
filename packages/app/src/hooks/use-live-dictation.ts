@@ -16,7 +16,7 @@ import {
 import { applyVoiceCommands } from "@/dictation/voice-commands";
 import { useDictationAudioSource } from "@/hooks/use-dictation-audio-source";
 import { isOnDeviceAsrReady, useOnDeviceSpeechStore } from "@/stores/ondevice-speech-store";
-import { registerBeforeReadAloudListener } from "@/utils/read-aloud";
+import { registerBeforeReadAloudListener, stopReadAloud } from "@/utils/read-aloud";
 import { getOnDeviceSpeechModule } from "../../modules/aju-ondevice-speech";
 
 export interface UseLiveDictationOptions {
@@ -226,6 +226,7 @@ export function useLiveDictation(options: UseLiveDictationOptions): UseLiveDicta
       }
 
       actionGateRef.current.starting = true;
+      stopReadAloud();
       setError(null);
       setStartError(null);
       setVolume(0);

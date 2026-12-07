@@ -8,6 +8,7 @@ import { isOnDeviceAsrReady, useOnDeviceSpeechStore } from "@/stores/ondevice-sp
 import { generateMessageId } from "@/types/stream";
 import { getOnDeviceSpeechModule } from "../../modules/aju-ondevice-speech";
 import { AttemptGuard } from "@/utils/attempt-guard";
+import { stopReadAloud } from "@/utils/read-aloud";
 import {
   DURATION_TICK_MS,
   PCM_DICTATION_FORMAT,
@@ -299,6 +300,7 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
     }
 
     actionGateRef.current.starting = true;
+    stopReadAloud();
     setError(null);
     setStartError(null);
     setPartialTranscript("");

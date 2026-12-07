@@ -4,9 +4,14 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.PlaybackParams
 import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
@@ -68,6 +73,8 @@ internal class OnDeviceSpeechEngine(
   // Streaming AudioTrack + cancellation token for TTS
   private val ttsGenerationId = AtomicLong(0L)
   @Volatile private var activeAudioTrack: AudioTrack? = null
+  @Volatile private var activeAirConn: HttpURLConnection? = null
+  private val disconnectExecutor: ExecutorService = Executors.newCachedThreadPool()
 
   fun preloadModel(modelId: String) {
     when (modelId) {
@@ -105,6 +112,7 @@ internal class OnDeviceSpeechEngine(
     releaseModel(OnDeviceSpeechCatalog.MODEL_TTS_POCKET_FR)
     releaseModel(OnDeviceSpeechCatalog.MODEL_TTS_SUPERTONIC_3)
     asrExecutor.shutdownNow()
+    disconnectExecutor.shutdownNow()
   }
 
   // -------------------------------------------------------------------------
@@ -446,6 +454,7 @@ internal class OnDeviceSpeechEngine(
 
   fun stopSpeaking() {
     ttsGenerationId.incrementAndGet()
+    cancelActiveAirRequest()
     val track = activeAudioTrack
     activeAudioTrack = null
     if (track != null) {
@@ -464,6 +473,16 @@ internal class OnDeviceSpeechEngine(
     emitTtsState("idle")
   }
 
+  private fun cancelActiveAirRequest() {
+    val conn = activeAirConn ?: return
+    activeAirConn = null
+    disconnectExecutor.submit {
+      try {
+        conn.disconnect()
+      } catch (_: Throwable) {}
+    }
+  }
+
   fun speak(
     rawText: String,
     engine: String,
@@ -479,8 +498,9 @@ internal class OnDeviceSpeechEngine(
 
     val startedAt = SystemClock.elapsedRealtime()
     val myGen = ttsGenerationId.incrementAndGet()
+    cancelActiveAirRequest()
     stopAudioTrackOnly()
-      emitTtsState("speaking")
+    emitTtsState("speaking")
 
     var track: AudioTrack? = null
     var totalFramesWritten = 0L
@@ -489,24 +509,45 @@ internal class OnDeviceSpeechEngine(
       synchronized(ttsLock) {
         if (myGen != ttsGenerationId.get()) return
         val usePocket = engine != "supertonic-3"
-        val tts = if (usePocket) ensurePocketLoaded() else ensureSupertonicLoaded()
-        sampleRate = tts.sampleRate()
-        track = createStreamingTrack(sampleRate).also {
-          activeAudioTrack = it
-          it.play()
+        val cleanVoice = voice.lowercase().trim().ifEmpty { "iris" }
+        val airUrl = tuningString("air_url", DEFAULT_AIR_TTS_URL).trimEnd('/')
+        val airConnectTimeoutMs = tuning("air_timeout_ms", DEFAULT_AIR_CONNECT_TIMEOUT_MS)
+        val tryAir = usePocket && cleanVoice == "iris" && airUrl.isNotEmpty() && airUrl != "off"
+
+        val localTtsInitial = if (!tryAir) {
+          if (usePocket) ensurePocketLoaded() else ensureSupertonicLoaded()
+        } else {
+          null
+        }
+        if (localTtsInitial != null) {
+          sampleRate = localTtsInitial.sampleRate()
         }
 
         val clampedSpeed = speed.coerceIn(0.6f, 1.8f)
-        val pocketWave = if (usePocket) resolvePocketVoice(voice) else null
+        var airSpeedApplied = false
+        track = createStreamingTrack(sampleRate).also { tr ->
+          if (tryAir && kotlin.math.abs(clampedSpeed - 1.0f) > 0.01f) {
+            try {
+              tr.playbackParams = PlaybackParams().setSpeed(clampedSpeed)
+              airSpeedApplied = true
+            } catch (_: Throwable) {}
+          }
+          activeAudioTrack = tr
+          tr.play()
+        }
+
         val superSid = OnDeviceSpeechCatalog.SUPERTONIC_VOICES[voice.uppercase()] ?: 0
         val effectiveLang = lang.ifBlank { "fr" }
 
-        // A second thread synthesizes ahead, so a short sentence followed by a long one
-        // does not leave a silence while the long one is being generated.
-        val ready = ArrayBlockingQueue<FloatArray>(3)
-        val done = FloatArray(0)
+        // A second thread synthesizes/streams ahead, so a short sentence followed by a long one
+        // does not leave a silence while the next one is being generated.
+        val ready = ArrayBlockingQueue<ShortArray>(64)
+        val done = ShortArray(0)
         val failure = AtomicReference<Throwable?>(null)
         val producer = thread(name = "aju-tts-producer") {
+          var useAir = tryAir
+          var cachedLocalTts: OfflineTts? = localTtsInitial
+          var cachedPocketWave: WaveData? = if (!tryAir && usePocket) resolvePocketVoice(voice) else null
           try {
             for ((index, rawChunk) in chunks.withIndex()) {
               if (myGen != ttsGenerationId.get()) break
@@ -517,40 +558,80 @@ internal class OnDeviceSpeechEngine(
               }
               if (text.isEmpty()) continue
 
-            val genConfig = if (usePocket && pocketWave != null) {
-              GenerationConfig(
-                speed = clampedSpeed,
-                referenceAudio = pocketWave.samples,
-                referenceSampleRate = pocketWave.sampleRate,
-                numSteps = tuning("pas", 4),
-                extra = mapOf(
-                  "temperature" to "0.45",
-                  "chunk_size" to tuning("bloc", 15).toString(),
-                ),
-              )
-            } else {
-              GenerationConfig(
-                sid = superSid,
-                speed = clampedSpeed,
-                numSteps = 4,
-                extra = mapOf(
-                  "lang" to effectiveLang,
-                ),
-              )
-            }
+              var chunkAudioSent = false
+              if (useAir) {
+                try {
+                  streamChunkFromAir(
+                    airUrl = airUrl,
+                    text = text,
+                    voice = cleanVoice,
+                    myGen = myGen,
+                    connectTimeoutMs = airConnectTimeoutMs,
+                    sampleRate = sampleRate,
+                    chunkIndex = index,
+                    totalChunks = chunks.size,
+                    startedAt = startedAt,
+                    ready = ready,
+                    onFirstAudio = { chunkAudioSent = true },
+                  )
+                  continue
+                } catch (err: Throwable) {
+                  if (myGen != ttsGenerationId.get()) break
+                  useAir = false
+                  logTiming(
+                    "repli_local morceau=${index + 1}/${chunks.size} " +
+                      "audio_deja_envoye=$chunkAudioSent raison=${err.javaClass.simpleName}",
+                  )
+                  // If audio from this sentence already started playing, do not repeat it.
+                  if (chunkAudioSent) continue
+                }
+              }
+
+              if (myGen != ttsGenerationId.get()) break
+              val tts = cachedLocalTts ?: (if (usePocket) ensurePocketLoaded() else ensureSupertonicLoaded()).also {
+                cachedLocalTts = it
+              }
+              val pocketWave = if (usePocket) {
+                cachedPocketWave ?: resolvePocketVoice(voice).also { cachedPocketWave = it }
+              } else {
+                null
+              }
+              val localSpeed = if (airSpeedApplied && usePocket) 1.0f else clampedSpeed
+              val genConfig = if (usePocket && pocketWave != null) {
+                GenerationConfig(
+                  speed = localSpeed,
+                  referenceAudio = pocketWave.samples,
+                  referenceSampleRate = pocketWave.sampleRate,
+                  numSteps = tuning("pas", 4),
+                  extra = mapOf(
+                    "temperature" to "0.45",
+                    "chunk_size" to tuning("bloc", 15).toString(),
+                  ),
+                )
+              } else {
+                GenerationConfig(
+                  sid = superSid,
+                  speed = localSpeed,
+                  numSteps = 4,
+                  extra = mapOf(
+                    "lang" to effectiveLang,
+                  ),
+                )
+              }
 
               val t0 = SystemClock.elapsedRealtime()
               val samples = tts.generateWithConfig(text = text, config = genConfig).samples
               val now = SystemClock.elapsedRealtime()
               logTiming(
-                "morceau ${index + 1}/${chunks.size} car=${text.length} " +
+                "morceau ${index + 1}/${chunks.size} source=local car=${text.length} " +
                   "synthese_ms=${now - t0} audio_ms=${samples.size * 1000L / sampleRate} " +
                   "depuis_appui_ms=${now - startedAt}",
               )
               if (samples.isEmpty()) {
                 throw IllegalStateException("Audio vide généré ($engine / $voice)")
               }
-              if (!offerUnlessCancelled(ready, samples, myGen)) break
+              val pcm16 = floatToPcm16(samples)
+              if (!offerUnlessCancelled(ready, pcm16, myGen)) break
             }
           } catch (error: Throwable) {
             failure.set(error)
@@ -562,10 +643,10 @@ internal class OnDeviceSpeechEngine(
           while (myGen == ttsGenerationId.get()) {
             val samples = ready.poll(50, TimeUnit.MILLISECONDS) ?: continue
             if (samples === done) break
-            totalFramesWritten += writeFloatSamplesChunked(track, samples, myGen)
+            totalFramesWritten += writePcm16Chunked(track, samples, myGen)
           }
         } finally {
-          // The model must not be used once the lock is released.
+          // The model and track must not be used once the lock is released.
           producer.join()
         }
         failure.get()?.let { throw it }
@@ -686,20 +767,144 @@ internal class OnDeviceSpeechEngine(
   }
 
   /** Optional "key=value" overrides, to measure settings on a device without rebuilding. */
-  private fun tuning(key: String, fallback: Int): Int = try {
+  private fun tuningString(key: String, fallback: String): String = try {
     File(context.getExternalFilesDir(null), "tts-reglages.txt")
       .readLines()
       .firstOrNull { it.startsWith("$key=") }
       ?.substringAfter('=')
       ?.trim()
-      ?.toInt() ?: fallback
+      ?: fallback
   } catch (_: Throwable) {
     fallback
   }
 
+  private fun tuning(key: String, fallback: Int): Int =
+    tuningString(key, "").toIntOrNull() ?: fallback
+
+  private fun streamChunkFromAir(
+    airUrl: String,
+    text: String,
+    voice: String,
+    myGen: Long,
+    connectTimeoutMs: Int,
+    sampleRate: Int,
+    chunkIndex: Int,
+    totalChunks: Int,
+    startedAt: Long,
+    ready: ArrayBlockingQueue<ShortArray>,
+    onFirstAudio: () -> Unit,
+  ) {
+    val t0 = SystemClock.elapsedRealtime()
+    val payload = JSONObject()
+      .put("text", text)
+      .put("voice", voice)
+      .toString()
+      .toByteArray(Charsets.UTF_8)
+
+    val conn = (URL("$airUrl/tts").openConnection() as HttpURLConnection).apply {
+      requestMethod = "POST"
+      connectTimeout = connectTimeoutMs
+      readTimeout = AIR_READ_TIMEOUT_MS
+      doOutput = true
+      setRequestProperty("Content-Type", "application/json; charset=utf-8")
+      setRequestProperty("Accept", "application/octet-stream")
+      setFixedLengthStreamingMode(payload.size)
+    }
+    activeAirConn = conn
+    try {
+      if (myGen != ttsGenerationId.get()) {
+        throw IOException("Annulé")
+      }
+      conn.outputStream.use { os ->
+        os.write(payload)
+        os.flush()
+      }
+      val status = conn.responseCode
+      if (status !in 200..299) {
+        throw IOException("HTTP $status")
+      }
+
+      val buf = ByteArray(4096)
+      var hasPendingByte = false
+      var pendingByte = 0
+      var totalSamples = 0L
+      var firstPacketLogged = false
+
+      conn.inputStream.use { input ->
+        while (myGen == ttsGenerationId.get()) {
+          val n = input.read(buf)
+          if (n < 0) break
+          if (n == 0) continue
+
+          val totalBytes = n + if (hasPendingByte) 1 else 0
+          val sampleCount = totalBytes / 2
+          val hasTrailingByte = (totalBytes % 2) == 1
+
+          if (sampleCount > 0) {
+            val shorts = ShortArray(sampleCount)
+            var srcIdx = 0
+            var dstIdx = 0
+            if (hasPendingByte) {
+              val lo = pendingByte and 0xFF
+              val hi = buf[0].toInt()
+              shorts[dstIdx++] = ((hi shl 8) or lo).toShort()
+              srcIdx = 1
+              hasPendingByte = false
+            }
+            while (dstIdx < sampleCount) {
+              val lo = buf[srcIdx++].toInt() and 0xFF
+              val hi = buf[srcIdx++].toInt()
+              shorts[dstIdx++] = ((hi shl 8) or lo).toShort()
+            }
+            if (hasTrailingByte) {
+              pendingByte = buf[n - 1].toInt() and 0xFF
+              hasPendingByte = true
+            }
+
+            totalSamples += sampleCount
+            if (!firstPacketLogged) {
+              firstPacketLogged = true
+              onFirstAudio()
+              val now = SystemClock.elapsedRealtime()
+              logTiming(
+                "morceau ${chunkIndex + 1}/$totalChunks source=air car=${text.length} " +
+                  "premier_octet_ms=${now - t0} depuis_appui_ms=${now - startedAt}",
+              )
+            }
+            if (!offerUnlessCancelled(ready, shorts, myGen)) {
+              break
+            }
+          } else if (hasTrailingByte && !hasPendingByte) {
+            pendingByte = buf[0].toInt() and 0xFF
+            hasPendingByte = true
+          }
+        }
+      }
+
+      if (myGen == ttsGenerationId.get()) {
+        if (totalSamples == 0L) {
+          throw IOException("Flux audio vide")
+        }
+        val now = SystemClock.elapsedRealtime()
+        logTiming(
+          "morceau ${chunkIndex + 1}/$totalChunks source=air_fin car=${text.length} " +
+            "total_ms=${now - t0} audio_ms=${totalSamples * 1000L / sampleRate} " +
+            "depuis_appui_ms=${now - startedAt}",
+        )
+      }
+    } finally {
+      if (activeAirConn === conn) {
+        activeAirConn = null
+      }
+      try {
+        conn.disconnect()
+      } catch (_: Throwable) {}
+    }
+  }
+
   private fun offerUnlessCancelled(
-    queue: ArrayBlockingQueue<FloatArray>,
-    samples: FloatArray,
+    queue: ArrayBlockingQueue<ShortArray>,
+    samples: ShortArray,
     myGen: Long,
   ): Boolean {
     while (myGen == ttsGenerationId.get()) {
@@ -744,17 +949,21 @@ internal class OnDeviceSpeechEngine(
       .build()
   }
 
-  private fun writeFloatSamplesChunked(
-    track: AudioTrack?,
-    samples: FloatArray,
-    myGen: Long,
-  ): Int {
-    if (track == null || samples.isEmpty()) return 0
+  private fun floatToPcm16(samples: FloatArray): ShortArray {
     val pcm16 = ShortArray(samples.size)
     for (i in samples.indices) {
       val clamped = samples[i].coerceIn(-1.0f, 1.0f)
       pcm16[i] = (clamped * 32767.0f).roundToInt().coerceIn(-32768, 32767).toShort()
     }
+    return pcm16
+  }
+
+  private fun writePcm16Chunked(
+    track: AudioTrack?,
+    pcm16: ShortArray,
+    myGen: Long,
+  ): Int {
+    if (track == null || pcm16.isEmpty()) return 0
     var written = 0
     val step = 4096
     while (written < pcm16.size && myGen == ttsGenerationId.get() && activeAudioTrack === track) {
@@ -775,5 +984,11 @@ internal class OnDeviceSpeechEngine(
       written += n
     }
     return written
+  }
+
+  companion object {
+    private const val DEFAULT_AIR_TTS_URL = "http://100.94.219.79:18994"
+    private const val DEFAULT_AIR_CONNECT_TIMEOUT_MS = 1500
+    private const val AIR_READ_TIMEOUT_MS = 15_000
   }
 }
