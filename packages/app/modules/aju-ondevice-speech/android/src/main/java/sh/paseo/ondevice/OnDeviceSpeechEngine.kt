@@ -384,7 +384,7 @@ internal class OnDeviceSpeechEngine(
           tokenScoresJson = "$dir/token_scores.json",
           voiceEmbeddingCacheCapacity = 50,
         ),
-        numThreads = 4,
+        numThreads = tuning("coeurs", 4),
         debug = false,
         provider = "cpu",
       ),
@@ -471,7 +471,10 @@ internal class OnDeviceSpeechEngine(
     speed: Float,
     lang: String,
   ) {
-    val chunks = OnDeviceSpeechCatalog.splitIntoSpeechChunks(rawText)
+    val chunks = OnDeviceSpeechCatalog.splitIntoSpeechChunks(
+      rawText,
+      firstChunkMaxChars = tuning("premier", 85),
+    )
     if (chunks.isEmpty()) return
 
     val startedAt = SystemClock.elapsedRealtime()
@@ -519,10 +522,10 @@ internal class OnDeviceSpeechEngine(
                 speed = clampedSpeed,
                 referenceAudio = pocketWave.samples,
                 referenceSampleRate = pocketWave.sampleRate,
-                numSteps = 4,
+                numSteps = tuning("pas", 4),
                 extra = mapOf(
                   "temperature" to "0.45",
-                  "chunk_size" to "15",
+                  "chunk_size" to tuning("bloc", 15).toString(),
                 ),
               )
             } else {
@@ -680,6 +683,18 @@ internal class OnDeviceSpeechEngine(
       ),
     )
     logTiming("voix préparée en ${SystemClock.elapsedRealtime() - t0} ms")
+  }
+
+  /** Optional "key=value" overrides, to measure settings on a device without rebuilding. */
+  private fun tuning(key: String, fallback: Int): Int = try {
+    File(context.getExternalFilesDir(null), "tts-reglages.txt")
+      .readLines()
+      .firstOrNull { it.startsWith("$key=") }
+      ?.substringAfter('=')
+      ?.trim()
+      ?.toInt() ?: fallback
+  } catch (_: Throwable) {
+    fallback
   }
 
   private fun offerUnlessCancelled(
