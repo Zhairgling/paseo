@@ -182,7 +182,7 @@ class AjuKeepaliveService : Service() {
   private fun ensureHeadlessTaskStarted() {
     if (headlessTaskId > 0) return
     val reactApp = application as? ReactApplication ?: return
-    val reactHost = reactApp.reactHost
+    val reactHost = reactApp.reactHost ?: return
     val existingContext = reactHost.currentReactContext
     if (existingContext != null) {
       startHeadlessTask(existingContext)
@@ -215,7 +215,7 @@ class AjuKeepaliveService : Service() {
     val listener = pendingReactListener ?: return
     pendingReactListener = null
     val reactApp = application as? ReactApplication ?: return
-    reactApp.reactHost.removeReactInstanceEventListener(listener)
+    reactApp.reactHost?.removeReactInstanceEventListener(listener)
   }
 
   private fun startHeadlessTask(context: ReactContext) {
@@ -239,7 +239,7 @@ class AjuKeepaliveService : Service() {
     if (taskId <= 0) return
     headlessTaskId = -1
     val reactApp = application as? ReactApplication ?: return
-    val context = reactApp.reactHost.currentReactContext ?: return
+    val context = reactApp.reactHost?.currentReactContext ?: return
     try {
       val taskContext = HeadlessJsTaskContext.getInstance(context)
       if (taskContext.isTaskRunning(taskId)) {
