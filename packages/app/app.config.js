@@ -146,6 +146,7 @@ export default {
       "./modules/paseo-hardware-keyboard/app.plugin",
       "./modules/aju-ondevice-speech/app.plugin",
       "./modules/aju-widget/app.plugin",
+      "./modules/aju-keepalive/app.plugin",
       "expo-router",
       withPasteInput,
       withAndroidScroll,

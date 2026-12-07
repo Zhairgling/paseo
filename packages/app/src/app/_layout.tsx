@@ -98,6 +98,7 @@ import {
 import { ThemedStack } from "@/navigation/themed-stack";
 import { shouldUseDesktopDaemon } from "@/desktop/daemon/desktop-daemon";
 import { useLocalAgentNotifications } from "@/homelab/local-agent-notifications";
+import { startKeepalive } from "@/homelab/keepalive";
 import { useAjuCodeWidgetSync } from "@/homelab/widget-sync";
 import { usePinnedSessionsSync } from "@/homelab/use-pinned-sessions-sync";
 import { useSessionTagsSync } from "@/homelab/use-session-tags-sync";
@@ -978,6 +979,7 @@ function AppShell() {
   useLocalAgentNotifications();
   useAjuCodeWidgetSync();
   useEffect(() => {
+    startKeepalive();
     useOnDeviceSpeechStore.getState().ensureInitialized();
     useOnDeviceLlmStore.getState().ensureInitialized();
     if (getDesktopHost()) void ensureOsNotificationPermission();

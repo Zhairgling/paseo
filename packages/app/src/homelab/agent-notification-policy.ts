@@ -91,6 +91,17 @@ export function buildAttentionDedupeKey(
   return `${agent.attentionReason ?? "finished"}:${ts}`;
 }
 
+/**
+ * Permission prompts block an agent until answered. Even if an agent was spawned by another
+ * session (e.g. `paseo.parent-agent-id` when Julien chats with a sub-session), never drop its
+ * permission notifications.
+ */
+export function shouldDeliverLocalPermissionNotification(
+  _agent: Pick<Agent, "parentAgentId" | "labels" | "background">,
+): boolean {
+  return true;
+}
+
 export function shouldDeliverLocalTurnNotification(input: {
   agent: NotificationAgentMeta;
   timelineItems: readonly StreamItem[];

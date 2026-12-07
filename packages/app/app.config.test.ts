@@ -68,6 +68,36 @@ it("follows system rotation on Android", async () => {
   expect(activity.$["android:screenOrientation"]).toBe("unspecified");
 }, 30_000);
 
+it("registers the aju-keepalive specialUse foreground service, boot receiver, and permissions", async () => {
+  const manifest = await resolveAndroidManifest();
+  const permissions = (manifest["uses-permission"] ?? []).map(
+    (entry: ManifestEntry) => entry.$["android:name"],
+  );
+  expect(permissions).toEqual(
+    expect.arrayContaining([
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+      "android.permission.RECEIVE_BOOT_COMPLETED",
+      "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+      "android.permission.WAKE_LOCK",
+    ]),
+  );
+
+  const service = (manifest.application[0].service ?? []).find(
+    (entry: ManifestEntry) => entry.$["android:name"] === "sh.paseo.keepalive.AjuKeepaliveService",
+  );
+  expect(service).toBeDefined();
+  expect(service.$["android:foregroundServiceType"]).toBe("specialUse");
+  expect(service.$["android:exported"]).toBe("false");
+
+  const receiver = (manifest.application[0].receiver ?? []).find(
+    (entry: ManifestEntry) =>
+      entry.$["android:name"] === "sh.paseo.keepalive.AjuKeepaliveBootReceiver",
+  );
+  expect(receiver).toBeDefined();
+  expect(receiver.$["android:exported"]).toBe("true");
+}, 30_000);
+
 it("allows all orientations on iPhone and iPad", async () => {
   const { mkdtemp, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");

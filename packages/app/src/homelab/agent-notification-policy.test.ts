@@ -4,6 +4,7 @@ import {
   buildAttentionDedupeKey,
   isDelegatedOrBackgroundAgent,
   isLatestTurnFromInterAgentExchange,
+  shouldDeliverLocalPermissionNotification,
   shouldDeliverLocalTurnNotification,
   type NotificationAgentMeta,
 } from "./agent-notification-policy";
@@ -157,5 +158,17 @@ describe("agent-notification-policy", () => {
         lastSeenAttentionKey: key,
       }),
     ).toBe(false);
+  });
+
+  it("never drops permission notifications for sessions with paseo.parent-agent-id", () => {
+    expect(
+      shouldDeliverLocalPermissionNotification(
+        makeAgent({
+          parentAgentId: "parent-1",
+          labels: { "paseo.parent-agent-id": "parent-1" },
+        }),
+      ),
+    ).toBe(true);
+    expect(shouldDeliverLocalPermissionNotification(makeAgent({ background: true }))).toBe(true);
   });
 });

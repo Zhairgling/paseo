@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import * as Notifications from "expo-notifications";
 import { AppState, Platform } from "react-native";
 import { useActiveSessionAgentId } from "@/hooks/use-active-session-agent-id";
@@ -10,6 +10,7 @@ import {
 import {
   buildAttentionDedupeKey,
   getCombinedAgentStreamItems,
+  shouldDeliverLocalPermissionNotification,
   shouldDeliverLocalTurnNotification,
 } from "@/homelab/agent-notification-policy";
 import { getHostRuntimeStore, useHosts } from "@/runtime/host-runtime";
@@ -170,6 +171,8 @@ function notifyPermissionRequest(
   });
 }
 
+const lastTurnNotificationIds = new Map<string, string>();
+
 function notifyFinishedTurn(
   session: SessionState,
   agent: Agent,
@@ -183,8 +186,17 @@ function notifyFinishedTurn(
     workspaces: session.workspaces,
     assistantMessage: rawAssistant,
   });
+  const agentKey = `${serverId}:${agent.id}`;
+  const previousId = lastTurnNotificationIds.get(agentKey);
+  if (previousId) {
+    void Notifications.dismissNotificationAsync(previousId).catch(() => {});
+  }
+  const turnStamp = agent.attentionTimestamp?.getTime() ?? Date.now();
+  const identifier = `done:${serverId}:${agent.id}:${turnStamp}`;
+  lastTurnNotificationIds.set(agentKey, identifier);
+
   scheduleAgentNotification({
-    identifier: `done:${serverId}:${agent.id}`,
+    identifier,
     title: formatted.title,
     subtitle: formatted.subtitle,
     body: formatted.body,
@@ -274,7 +286,11 @@ function inspectAgentTransitions(
   for (const perm of agent.pendingPermissions ?? []) {
     const permKey = `${agentKey}:${perm.id}`;
     ctx.nextPerms.add(permKey);
-    if (canNotify && !ctx.seenPerms.has(permKey)) {
+    if (
+      canNotify &&
+      !ctx.seenPerms.has(permKey) &&
+      shouldDeliverLocalPermissionNotification(agent)
+    ) {
       notifyPermissionRequest(session, agent, perm, { serverId, workspaceId });
     }
   }
@@ -331,6 +347,75 @@ function collectTransitions(
   return { nextRunning, nextPerms, nextAttentionKeys };
 }
 
+let listenerStarted = false;
+let currentActiveAgentId: string | null = null;
+let currentAppState = AppState.currentState;
+let seenPermIds = new Set<string>();
+let seenAttentionKeys = new Map<string, string>();
+let runningKeys = new Set<string>();
+let seeded = false;
+
+/**
+ * Starts the module-level notification listeners once so they work both from the React shell
+ * and from the Android headless keepalive task after a reboot/APK update.
+ */
+export function ensureLocalAgentNotificationsStarted(): void {
+  if (listenerStarted) return;
+  listenerStarted = true;
+
+  void setupInteractiveCategories().catch(() => {});
+
+  AppState.addEventListener("change", (next) => {
+    currentAppState = next;
+  });
+
+  Notifications.addNotificationResponseReceivedListener((response) => {
+    const action = response.actionIdentifier;
+    const data = response.notification.request.content.data as AgentNotifData | undefined;
+    const serverId = typeof data?.serverId === "string" ? data.serverId.trim() : "";
+    const agentId = typeof data?.agentId === "string" ? data.agentId.trim() : "";
+    if (!serverId || !agentId) return;
+
+    if (action === ACTION_REPLY) {
+      const replyText = typeof response.userText === "string" ? response.userText.trim() : "";
+      if (replyText) {
+        void sendQuickReply(serverId, agentId, replyText).catch(() => {});
+      }
+      void Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(
+        () => {},
+      );
+      return;
+    }
+
+    if (action !== ACTION_ALLOW && action !== ACTION_DENY) return;
+    const requestId = typeof data?.requestId === "string" ? data.requestId.trim() : "";
+    if (!requestId) return;
+
+    const decision = action === ACTION_ALLOW ? "allow" : "deny";
+    void sendPermissionDecision(serverId, agentId, requestId, decision).catch(() => {});
+    void Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(
+      () => {},
+    );
+  });
+
+  useSessionStore.subscribe((state) => {
+    const { nextRunning, nextPerms, nextAttentionKeys } = collectTransitions(state.sessions, {
+      seeded,
+      seenPerms: seenPermIds,
+      seenAttentionKeys,
+      runningKeys,
+      isAppActive: currentAppState === "active",
+      activeAgentId: currentActiveAgentId,
+    });
+    runningKeys = nextRunning;
+    seenPermIds = nextPerms;
+    seenAttentionKeys = nextAttentionKeys;
+    if (!seeded && Object.keys(state.sessions).length > 0) {
+      seeded = true;
+    }
+  });
+}
+
 /**
  * Interactive local Android notifications backed by live WebSocket state:
  * - displays workspace + state in subtitle and avoids repeating the app name
@@ -341,71 +426,12 @@ function collectTransitions(
 export function useLocalAgentNotifications(): void {
   const activeAgentId = useActiveSessionAgentId();
   const hosts = useHosts();
-  const activeAgentIdRef = useRef<string | null>(activeAgentId);
-  activeAgentIdRef.current = activeAgentId;
-  const appStateRef = useRef(AppState.currentState);
-  const seenPermIdsRef = useRef<Set<string>>(new Set());
-  const seenAttentionKeysRef = useRef<Map<string, string>>(new Map());
-  const runningKeysRef = useRef<Set<string>>(new Set());
-  const seededRef = useRef(false);
 
   useEffect(() => {
-    void setupInteractiveCategories().catch(() => {});
+    currentActiveAgentId = activeAgentId;
+  }, [activeAgentId]);
 
-    const appSub = AppState.addEventListener("change", (next) => {
-      appStateRef.current = next;
-    });
-
-    const respSub = Notifications.addNotificationResponseReceivedListener((response) => {
-      const action = response.actionIdentifier;
-      const data = response.notification.request.content.data as AgentNotifData | undefined;
-      const serverId = typeof data?.serverId === "string" ? data.serverId.trim() : "";
-      const agentId = typeof data?.agentId === "string" ? data.agentId.trim() : "";
-      if (!serverId || !agentId) return;
-
-      if (action === ACTION_REPLY) {
-        const replyText = typeof response.userText === "string" ? response.userText.trim() : "";
-        if (replyText) {
-          void sendQuickReply(serverId, agentId, replyText).catch(() => {});
-        }
-        void Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(
-          () => {},
-        );
-        return;
-      }
-
-      if (action !== ACTION_ALLOW && action !== ACTION_DENY) return;
-      const requestId = typeof data?.requestId === "string" ? data.requestId.trim() : "";
-      if (!requestId) return;
-
-      const decision = action === ACTION_ALLOW ? "allow" : "deny";
-      void sendPermissionDecision(serverId, agentId, requestId, decision).catch(() => {});
-      void Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(
-        () => {},
-      );
-    });
-
-    const unsubStore = useSessionStore.subscribe((state) => {
-      const { nextRunning, nextPerms, nextAttentionKeys } = collectTransitions(state.sessions, {
-        seeded: seededRef.current,
-        seenPerms: seenPermIdsRef.current,
-        seenAttentionKeys: seenAttentionKeysRef.current,
-        runningKeys: runningKeysRef.current,
-        isAppActive: appStateRef.current === "active",
-        activeAgentId: activeAgentIdRef.current,
-      });
-      runningKeysRef.current = nextRunning;
-      seenPermIdsRef.current = nextPerms;
-      seenAttentionKeysRef.current = nextAttentionKeys;
-      if (!seededRef.current && Object.keys(state.sessions).length > 0) {
-        seededRef.current = true;
-      }
-    });
-
-    return () => {
-      appSub.remove();
-      respSub.remove();
-      unsubStore();
-    };
+  useEffect(() => {
+    ensureLocalAgentNotificationsStarted();
   }, [hosts.length]);
 }
