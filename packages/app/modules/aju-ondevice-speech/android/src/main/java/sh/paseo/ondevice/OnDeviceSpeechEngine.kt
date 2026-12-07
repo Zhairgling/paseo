@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
@@ -74,6 +75,7 @@ internal class OnDeviceSpeechEngine(
   private val ttsGenerationId = AtomicLong(0L)
   @Volatile private var activeAudioTrack: AudioTrack? = null
   @Volatile private var activeAirConn: HttpURLConnection? = null
+  @Volatile private var activeAirInput: InputStream? = null
   private val disconnectExecutor: ExecutorService = Executors.newCachedThreadPool()
 
   fun preloadModel(modelId: String) {
@@ -474,11 +476,17 @@ internal class OnDeviceSpeechEngine(
   }
 
   private fun cancelActiveAirRequest() {
-    val conn = activeAirConn ?: return
+    val conn = activeAirConn
+    val input = activeAirInput
     activeAirConn = null
+    activeAirInput = null
+    if (conn == null && input == null) return
     disconnectExecutor.submit {
       try {
-        conn.disconnect()
+        input?.close()
+      } catch (_: Throwable) {}
+      try {
+        conn?.disconnect()
       } catch (_: Throwable) {}
     }
   }
@@ -798,6 +806,7 @@ internal class OnDeviceSpeechEngine(
     val payload = JSONObject()
       .put("text", text)
       .put("voice", voice)
+      .put("priority", "lecture")
       .toString()
       .toByteArray(Charsets.UTF_8)
 
@@ -831,6 +840,7 @@ internal class OnDeviceSpeechEngine(
       var firstPacketLogged = false
 
       conn.inputStream.use { input ->
+        activeAirInput = input
         while (myGen == ttsGenerationId.get()) {
           val n = input.read(buf)
           if (n < 0) break
@@ -893,6 +903,7 @@ internal class OnDeviceSpeechEngine(
         )
       }
     } finally {
+      activeAirInput = null
       if (activeAirConn === conn) {
         activeAirConn = null
       }
