@@ -24,6 +24,10 @@ import com.k2fsa.sherpa.onnx.VadModelConfig
 import com.k2fsa.sherpa.onnx.WaveData
 import com.k2fsa.sherpa.onnx.WaveReader
 import java.io.File
+import kotlin.concurrent.thread
+import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.ArrayBlockingQueue
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentHashMap
@@ -493,45 +497,75 @@ internal class OnDeviceSpeechEngine(
         val superSid = OnDeviceSpeechCatalog.SUPERTONIC_VOICES[voice.uppercase()] ?: 0
         val effectiveLang = lang.ifBlank { "fr" }
 
-        for (rawChunk in chunks) {
-          if (myGen != ttsGenerationId.get()) break
-          val text = if (usePocket) {
-            OnDeviceSpeechCatalog.normalizeTextForPocketFr(rawChunk)
-          } else {
-            rawChunk
-          }
-          if (text.isEmpty()) continue
+        // A second thread synthesizes ahead, so a short sentence followed by a long one
+        // does not leave a silence while the long one is being generated.
+        val ready = ArrayBlockingQueue<FloatArray>(3)
+        val done = FloatArray(0)
+        val failure = AtomicReference<Throwable?>(null)
+        val startedAt = SystemClock.elapsedRealtime()
+        val producer = thread(name = "aju-tts-producer") {
+          try {
+            for ((index, rawChunk) in chunks.withIndex()) {
+              if (myGen != ttsGenerationId.get()) break
+              val text = if (usePocket) {
+                OnDeviceSpeechCatalog.normalizeTextForPocketFr(rawChunk)
+              } else {
+                rawChunk
+              }
+              if (text.isEmpty()) continue
 
-          val genConfig = if (usePocket && pocketWave != null) {
-            GenerationConfig(
-              speed = clampedSpeed,
-              referenceAudio = pocketWave.samples,
-              referenceSampleRate = pocketWave.sampleRate,
-              numSteps = 4,
-              extra = mapOf(
-                "temperature" to "0.45",
-                "chunk_size" to "15",
-              ),
-            )
-          } else {
-            GenerationConfig(
-              sid = superSid,
-              speed = clampedSpeed,
-              numSteps = 4,
-              extra = mapOf(
-                "lang" to effectiveLang,
-              ),
-            )
-          }
+            val genConfig = if (usePocket && pocketWave != null) {
+              GenerationConfig(
+                speed = clampedSpeed,
+                referenceAudio = pocketWave.samples,
+                referenceSampleRate = pocketWave.sampleRate,
+                numSteps = 4,
+                extra = mapOf(
+                  "temperature" to "0.45",
+                  "chunk_size" to "15",
+                ),
+              )
+            } else {
+              GenerationConfig(
+                sid = superSid,
+                speed = clampedSpeed,
+                numSteps = 4,
+                extra = mapOf(
+                  "lang" to effectiveLang,
+                ),
+              )
+            }
 
-          val audio = tts.generateWithConfig(text = text, config = genConfig)
-          val generatedSamples = audio.samples
-          Log.w("AjuOnDevice", "tts engine=$engine voice=$voice chunkChars=${text.length} samples=${generatedSamples.size} sr=$sampleRate")
-          if (generatedSamples.isEmpty()) {
-            throw IllegalStateException("Audio vide généré ($engine / $voice)")
+              val t0 = SystemClock.elapsedRealtime()
+              val samples = tts.generateWithConfig(text = text, config = genConfig).samples
+              val now = SystemClock.elapsedRealtime()
+              logTiming(
+                "morceau ${index + 1}/${chunks.size} car=${text.length} " +
+                  "synthese_ms=${now - t0} audio_ms=${samples.size * 1000L / sampleRate} " +
+                  "depuis_appui_ms=${now - startedAt}",
+              )
+              if (samples.isEmpty()) {
+                throw IllegalStateException("Audio vide généré ($engine / $voice)")
+              }
+              if (!offerUnlessCancelled(ready, samples, myGen)) break
+            }
+          } catch (error: Throwable) {
+            failure.set(error)
+          } finally {
+            offerUnlessCancelled(ready, done, myGen)
           }
-          totalFramesWritten += writeFloatSamplesChunked(track, generatedSamples, myGen)
         }
+        try {
+          while (myGen == ttsGenerationId.get()) {
+            val samples = ready.poll(50, TimeUnit.MILLISECONDS) ?: continue
+            if (samples === done) break
+            totalFramesWritten += writeFloatSamplesChunked(track, samples, myGen)
+          }
+        } finally {
+          // The model must not be used once the lock is released.
+          producer.join()
+        }
+        failure.get()?.let { throw it }
 
         // Write a tiny 150ms silence pad so Bluetooth A2DP drains cleanly before releasing.
         if (myGen == ttsGenerationId.get() && totalFramesWritten > 0L) {
@@ -628,6 +662,26 @@ internal class OnDeviceSpeechEngine(
         track.release()
       } catch (_: Throwable) {}
     }
+  }
+
+  private fun offerUnlessCancelled(
+    queue: ArrayBlockingQueue<FloatArray>,
+    samples: FloatArray,
+    myGen: Long,
+  ): Boolean {
+    while (myGen == ttsGenerationId.get()) {
+      if (queue.offer(samples, 50, TimeUnit.MILLISECONDS)) return true
+    }
+    return false
+  }
+
+  /** Durations only, never the text. Readable with adb under Android/data/sh.paseo/files. */
+  private fun logTiming(line: String) {
+    try {
+      val file = File(context.getExternalFilesDir(null) ?: return, "tts-temps.log")
+      if (file.length() > 200_000L) file.delete()
+      file.appendText("${System.currentTimeMillis()} $line\n")
+    } catch (_: Throwable) {}
   }
 
   private fun createStreamingTrack(sampleRate: Int): AudioTrack {
