@@ -16,6 +16,7 @@ import { settingsStyles } from "@/styles/settings";
 import type { Theme } from "@/styles/theme";
 import { stopReadAloud, toggleReadAloud, useReadAloud } from "@/utils/read-aloud";
 import { Check, Download, Square, Trash2, Volume2, X } from "lucide-react-native";
+import { EditingTextInput } from "@/components/ui/text-input";
 import { Fragment, useCallback, useEffect } from "react";
 import { Platform, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
@@ -429,6 +430,28 @@ export function OnDeviceVoiceSection() {
 
   return (
     <View style={styles.container} testID="ondevice-voice-section">
+      <SettingsSection title="Dictée vocale">
+        <SettingsCard>
+          <View style={styles.sectionBlock}>
+            <Text style={settingsStyles.rowTitle}>Mots à reconnaître</Text>
+            <Text style={settingsStyles.rowHint}>
+              Noms propres et termes techniques envoyés en contexte à la dictée (séparés par des
+              virgules).
+            </Text>
+            <EditingTextInput
+              style={styles.vocabularyInput}
+              initialValue={state.dictationVocabulary}
+              onChangeText={state.setDictationVocabulary}
+              placeholder="Iris, Ajubis, AjuCode, Paseo…"
+              multiline
+              autoCapitalize="none"
+              autoCorrect={false}
+              testID="dictation-vocabulary-input"
+            />
+          </View>
+        </SettingsCard>
+      </SettingsSection>
+
       <SettingsSection title="Dictée vocale on-device (ASR · Parakeet v3)">
         <SettingsCard>
           <SettingsRow
@@ -719,5 +742,17 @@ const styles = StyleSheet.create((theme) => ({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+  },
+  vocabularyInput: {
+    minHeight: 72,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    backgroundColor: theme.colors.surface1,
+    color: theme.colors.foreground,
+    paddingHorizontal: theme.spacing[3],
+    paddingVertical: theme.spacing[2],
+    fontSize: 13,
+    textAlignVertical: "top",
   },
 }));

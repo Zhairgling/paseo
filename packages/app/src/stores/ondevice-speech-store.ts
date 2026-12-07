@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { DEFAULT_DICTATION_VOCABULARY } from "@/dictation/qwen-asr-client";
 import {
   getOnDeviceSpeechModule,
   type DownloadProgressEvent,
@@ -19,6 +20,7 @@ export type SupertonicLang = "fr" | "en" | "na";
 
 export interface OnDeviceSpeechState {
   asrEnabled: boolean;
+  dictationVocabulary: string;
   ttsEngine: TtsEnginePreference;
   pocketVoice: PocketVoiceId;
   supertonicVoice: SupertonicVoiceId;
@@ -35,6 +37,7 @@ export interface OnDeviceSpeechState {
   isSpeaking: boolean;
 
   setAsrEnabled: (enabled: boolean) => void;
+  setDictationVocabulary: (vocabulary: string) => void;
   setTtsEngine: (engine: TtsEnginePreference) => void;
   setPocketVoice: (voice: PocketVoiceId) => void;
   setSupertonicVoice: (voice: SupertonicVoiceId) => void;
@@ -55,6 +58,7 @@ export const useOnDeviceSpeechStore = create<OnDeviceSpeechState>()(
   persist(
     (set, get) => ({
       asrEnabled: true,
+      dictationVocabulary: DEFAULT_DICTATION_VOCABULARY,
       ttsEngine: "pocket-fr",
       pocketVoice: "iris",
       supertonicVoice: "F1",
@@ -70,6 +74,7 @@ export const useOnDeviceSpeechStore = create<OnDeviceSpeechState>()(
       isSpeaking: false,
 
       setAsrEnabled: (asrEnabled) => set({ asrEnabled }),
+      setDictationVocabulary: (dictationVocabulary) => set({ dictationVocabulary }),
       setTtsEngine: (ttsEngine) => set({ ttsEngine }),
       setPocketVoice: (pocketVoice) => set({ pocketVoice }),
       setSupertonicVoice: (supertonicVoice) => set({ supertonicVoice }),

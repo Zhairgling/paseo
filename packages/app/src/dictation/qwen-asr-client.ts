@@ -4,6 +4,12 @@ export const BLADE_QWEN_ASR_URL = "http://100.67.68.24:18991";
 export const QWEN_ASR_SAMPLE_RATE = 16_000;
 export const DEFAULT_QWEN_ASR_TIMEOUT_MS = 8_000;
 
+export const DEFAULT_DICTATION_VOCABULARY =
+  "Ajubis, AjuCode, Paseo, Iris, Blade, EVO, Raphaël, Clément, " +
+  "Qwen, Claude, Codex, Antigravity, Opus, Frigate, Tailscale, " +
+  "OpenClaw, Shizuku, Immich, Paperless, Zigbee, devolo, Bbox, " +
+  "ESP32, handoff, worktree, homelab, Colab, adb, APK, echo-libre";
+
 const QWEN_HEADER_RE = /^\s*(?:language\s+[A-Za-z]+)?\s*(?:<asr_text>)?\s*/;
 
 /**
@@ -84,9 +90,57 @@ export function decodeBase64Pcm16(base64Pcm: string): Int16Array {
 export interface QwenAsrTranscribeOptions {
   baseUrl?: string;
   language?: string;
+  vocabulary?: string;
   signal?: AbortSignal;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
+}
+
+function normalizeForEchoCheck(text: string): string[] {
+  return text
+    .toLowerCase()
+    .normalize("NFKC")
+    .split(/[^a-z0-9à-öø-ÿ]+/i)
+    .filter(Boolean);
+}
+
+/**
+ * Detects when Qwen3-ASR echoes the system vocabulary list instead of transcribing
+ * (which happens on unintelligible/noisy audio).
+ */
+export function isVocabularyEcho(text: string, vocabulary: string): boolean {
+  const outTokens = normalizeForEchoCheck(text);
+  if (outTokens.length === 0) {
+    return false;
+  }
+
+  const rawTerms = vocabulary
+    .split(/[,;\n]+/)
+    .map((t) => normalizeForEchoCheck(t))
+    .filter((tokens) => tokens.length > 0);
+  if (rawTerms.length < 2) {
+    return false;
+  }
+
+  const vocabFlat = rawTerms.flat();
+  const outJoined = outTokens.join(" ");
+  const vocabJoined = vocabFlat.join(" ");
+
+  if (outTokens.length >= 3 && vocabJoined.includes(outJoined)) {
+    return true;
+  }
+
+  let covered = 0;
+  let matchedTerms = 0;
+  for (const termTokens of rawTerms) {
+    const termStr = termTokens.join(" ");
+    if (outJoined.includes(termStr)) {
+      matchedTerms += 1;
+      covered += termTokens.length;
+    }
+  }
+
+  return matchedTerms >= 3 && covered / outTokens.length >= 0.75;
 }
 
 export class QwenAsrError extends Error {
@@ -135,6 +189,66 @@ function linkAbortSignals(
   };
 }
 
+async function requestQwenAsr(
+  wavBase64: string,
+  options: {
+    baseUrl: string;
+    language: string;
+    vocabulary?: string;
+    signal: AbortSignal;
+    fetchImpl: typeof fetch;
+  },
+): Promise<string> {
+  const messages: Array<{ role: string; content: unknown }> = [];
+  if (options.vocabulary) {
+    messages.push({ role: "system", content: options.vocabulary });
+  }
+  messages.push(
+    {
+      role: "user",
+      content: [
+        {
+          type: "input_audio",
+          input_audio: { data: wavBase64, format: "wav" },
+        },
+      ],
+    },
+    {
+      role: "assistant",
+      content: `language ${options.language}<asr_text>`,
+    },
+  );
+
+  const response = await options.fetchImpl(`${options.baseUrl}/v1/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      messages,
+      temperature: 0.0,
+      max_tokens: 512,
+    }),
+    signal: options.signal,
+  });
+
+  if (!response.ok) {
+    throw new QwenAsrError(
+      "http",
+      `Erreur HTTP ${response.status} du serveur ASR`,
+      response.status,
+    );
+  }
+
+  const payload = (await response.json()) as {
+    choices?: Array<{ message?: { content?: string | null } }>;
+  };
+  const raw = payload.choices?.[0]?.message?.content ?? "";
+  const cleaned = cleanQwenAsrOutput(raw);
+  if (cleaned.rejectedCjk) {
+    throw new QwenAsrError("cjk_hallucination", "Hallucination CJK rejetée");
+  }
+  return cleaned.text;
+}
+
 /**
  * Sends a 16 kHz mono PCM16 audio buffer to Qwen3-ASR llama-server and returns cleaned text.
  */
@@ -148,6 +262,7 @@ export async function transcribeQwenAsr(
 
   const baseUrl = (options.baseUrl ?? BLADE_QWEN_ASR_URL).replace(/\/+$/, "");
   const language = options.language?.trim() || "French";
+  const vocabulary = options.vocabulary?.trim() || undefined;
   const timeoutMs = options.timeoutMs ?? DEFAULT_QWEN_ASR_TIMEOUT_MS;
   const fetchImpl = options.fetchImpl ?? fetch;
 
@@ -155,48 +270,22 @@ export async function transcribeQwenAsr(
   const { signal, cleanup, didTimeout } = linkAbortSignals(options.signal, timeoutMs);
 
   try {
-    const response = await fetchImpl(`${baseUrl}/v1/chat/completions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messages: [
-          {
-            role: "user",
-            content: [
-              {
-                type: "input_audio",
-                input_audio: { data: wavBase64, format: "wav" },
-              },
-            ],
-          },
-          {
-            role: "assistant",
-            content: `language ${language}<asr_text>`,
-          },
-        ],
-        temperature: 0.0,
-        max_tokens: 512,
-      }),
+    const text = await requestQwenAsr(wavBase64, {
+      baseUrl,
+      language,
+      vocabulary,
       signal,
+      fetchImpl,
     });
-
-    if (!response.ok) {
-      throw new QwenAsrError(
-        "http",
-        `Erreur HTTP ${response.status} du serveur ASR`,
-        response.status,
-      );
+    if (vocabulary && isVocabularyEcho(text, vocabulary)) {
+      return await requestQwenAsr(wavBase64, {
+        baseUrl,
+        language,
+        signal,
+        fetchImpl,
+      });
     }
-
-    const payload = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string | null } }>;
-    };
-    const raw = payload.choices?.[0]?.message?.content ?? "";
-    const cleaned = cleanQwenAsrOutput(raw);
-    if (cleaned.rejectedCjk) {
-      throw new QwenAsrError("cjk_hallucination", "Hallucination CJK rejetée");
-    }
-    return cleaned.text;
+    return text;
   } catch (error) {
     if (error instanceof QwenAsrError) {
       throw error;

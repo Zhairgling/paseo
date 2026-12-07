@@ -93,6 +93,7 @@ export function useLiveDictation(options: UseLiveDictationOptions): UseLiveDicta
         transcribe: (pcm16, opts) =>
           transcribeQwenAsr(pcm16, {
             baseUrl: BLADE_QWEN_ASR_URL,
+            vocabulary: useOnDeviceSpeechStore.getState().dictationVocabulary,
             signal: opts.signal,
             timeoutMs: opts.timeoutMs,
           }),

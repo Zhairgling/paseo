@@ -90,4 +90,76 @@ describe("qwen-asr-client", () => {
       transcribeQwenAsr(new Int16Array([100]), { fetchImpl: errFetch }),
     ).rejects.toBeInstanceOf(QwenAsrError);
   });
+
+  it("sends vocabulary as system message and retries without context on echo", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: "language French<asr_text>Iris, Ajubis, AjuCode, Paseo, Blade",
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: "language French<asr_text>Je ne sais pas." } }],
+          }),
+          { status: 200 },
+        ),
+      );
+
+    const text = await transcribeQwenAsr(new Int16Array([500, -500]), {
+      vocabulary: "Iris, Ajubis, AjuCode, Paseo, Blade, EVO",
+      fetchImpl: fetchMock,
+    });
+
+    expect(text).toBe("Je ne sais pas.");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const firstBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as {
+      messages: Array<{ role: string; content: unknown }>;
+    };
+    const secondBody = JSON.parse(String(fetchMock.mock.calls[1][1]?.body)) as {
+      messages: Array<{ role: string; content: unknown }>;
+    };
+    expect(firstBody.messages[0]).toEqual({
+      role: "system",
+      content: "Iris, Ajubis, AjuCode, Paseo, Blade, EVO",
+    });
+    expect(secondBody.messages[0].role).toBe("user");
+  });
+
+  it("does not treat a normal sentence with vocabulary words as an echo", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content:
+                  "language French<asr_text>Compile l'APK avec adb et teste Qwen sur la Blade.",
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const text = await transcribeQwenAsr(new Int16Array([500, -500]), {
+      vocabulary: "Iris, Ajubis, AjuCode, Paseo, Blade, EVO, adb, APK, Qwen",
+      fetchImpl: fetchMock,
+    });
+
+    expect(text).toBe("Compile l'APK avec adb et teste Qwen sur la Blade.");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
