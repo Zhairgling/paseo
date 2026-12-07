@@ -4,6 +4,8 @@ Session : « ajucode (reprise 54a367c1) », Claude. Lis aussi `CLAUDE.md` (règl
 
 ## Où on en est
 
+- 07/12 12:05 : APK `c379d1c1d` **installé** (Magic V6 et tablette), exemption batterie + appops passés en adb, service `AjuKeepaliveService` vérifié actif sur les deux (tablette : seulement après force-stop + relance, le redémarrage automatique après mise à jour n'a pas pris). Reste à vérifier : notification reçue écran éteint, ouverture au toucher, connexion de la tablette (verrouillée à l'installation), consommation de batterie (relevé au départ : PNM-N49: ACpowered:false USBpowered:false Wirelesspowered:false level:71 ; HEY3-W00: ACpowered:false USBpowered:false Wirelesspowered:false level:35), réglage Honor « Lancement d'applications » à faire à la main. Claude Code mis à jour 2.1.332 → 2.1.337.
+
 - 07/12 : **service persistant Android & notifications fiables en arrière-plan** (`c379d1c1d`, module Expo local `packages/app/modules/aju-keepalive`) :
   - `AjuKeepaliveService` (`foregroundServiceType="specialUse"`, `START_STICKY`), notification discrète permanente (« ajucode connecté », canal `ajucode_keepalive` importance `MIN`), `PARTIAL_WAKE_LOCK` léger, ticker natif 15 s (`onKeepaliveTick`) + tâche HeadlessJS `AjuKeepaliveTask` pour éviter le gel de `JavaTimerManager`/Choreographer écran éteint.
   - `AjuKeepaliveBootReceiver` (`BOOT_COMPLETED`, `MY_PACKAGE_REPLACED`, `QUICKBOOT_POWERON`) + demande d'exemption d'optimisation de batterie (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`).
