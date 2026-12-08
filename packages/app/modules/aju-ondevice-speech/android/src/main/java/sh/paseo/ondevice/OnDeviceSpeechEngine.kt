@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.PlaybackParams
+import android.os.Build
 import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
@@ -540,8 +541,18 @@ internal class OnDeviceSpeechEngine(
               airSpeedApplied = true
             } catch (_: Throwable) {}
           }
+          // Android otherwise waits for the whole 4 s buffer to fill before the first sound.
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val startMs = tuning("seuil_ms", 150)
+            try {
+              tr.setStartThresholdInFrames(
+                (sampleRate.toLong() * startMs / 1000L).toInt().coerceIn(1, tr.bufferCapacityInFrames),
+              )
+            } catch (_: Throwable) {}
+          }
           activeAudioTrack = tr
           tr.play()
+          logFirstSound(tr, myGen, startedAt)
         }
 
         val superSid = OnDeviceSpeechCatalog.SUPERTONIC_VOICES[voice.uppercase()] ?: 0
@@ -931,6 +942,21 @@ internal class OnDeviceSpeechEngine(
       if (file.length() > 200_000L) file.delete()
       file.appendText("${System.currentTimeMillis()} $line\n")
     } catch (_: Throwable) {}
+  }
+
+  /** Records when the speaker actually starts, which is later than the first bytes received. */
+  private fun logFirstSound(track: AudioTrack, myGen: Long, startedAt: Long) {
+    thread(name = "aju-tts-first-sound") {
+      try {
+        while (myGen == ttsGenerationId.get() && activeAudioTrack === track) {
+          if (track.playbackHeadPosition > 0) {
+            logTiming("premier_son_ms=${SystemClock.elapsedRealtime() - startedAt}")
+            break
+          }
+          Thread.sleep(10L)
+        }
+      } catch (_: Throwable) {}
+    }
   }
 
   private fun createStreamingTrack(sampleRate: Int): AudioTrack {
