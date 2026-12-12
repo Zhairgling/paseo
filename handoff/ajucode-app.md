@@ -4,6 +4,8 @@ Session : « ajucode (reprise 54a367c1) », Claude. Lis aussi `CLAUDE.md` (règl
 
 ## Où on en est
 
+- 12/12 : **rapprochement avec upstream** dans la branche `rapprochement-upstream` (worktree `../paseo-upstream`, poussée sur origin ; `main` intacte en attendant Julien). Fusion de `upstream/main` 4a6bfb8fe (739 commits) en un merge (`8236147d1`), corrections (`7c952a2f6`), **rail de navigation des messages sur mobile** (`cd35c746f`). Typecheck complet, build serveur et tests ciblés verts sur le MacBook Pro. Rapport : `docs/rapprochement-upstream.md` (+ notes par groupe dans `docs/rapprochement/`). APK : `~/lfm3-colab/apk/paseo-rapprochement.apk` (voir la fin du rapport pour ce qu'il faut tester).
+
 - 12/12 : serveur de lecture = **MacBook Pro** (`http://100.109.119.56:18994`, l'Air voyage et est hors ligne) ; après un échec de connexion le serveur est ignoré 60 s (`9ff053610`). APK construit (`~/lfm3-colab/apk/paseo-latest.apk`, empreinte 6a5e41cc…) mais **pas encore installé** : téléphone et tablette hors du Wi-Fi maison (adb LAN impossible). Les APK installés visent encore l'Air.
 - 07/12 18:46 : **« Lire » sur le pool Pocket du MacBook Air (`7b499e676`), installé sur la tablette (`HEY3_W00`) uniquement** :
   - `OnDeviceSpeechEngine.kt` (`speak`) envoie `POST http://100.94.219.79:18994/tts` avec `{"text","voice":"iris","priority":"lecture"}` (ne prend pas la place d'Iris dans le pool ; `"voice":"iris"` résout côté serveur vers `--voice iris_voice.safetensors`), PCM s16le 24 kHz mono en flux, connexion max 1,5 s, lecture immédiate dès les premiers octets, vitesse via `AudioTrack.playbackParams` (`ttsSpeed`), 1 requête HTTP à la fois par appareil.
@@ -43,6 +45,18 @@ Session : « ajucode (reprise 54a367c1) », Claude. Lis aussi `CLAUDE.md` (règl
   - Client direct `http://100.67.68.24:18991` (`packages/app/src/dictation/qwen-asr-client.ts`) sans passer par le daemon Paseo, avec encodage WAV 16 kHz mono, nettoyage `language French<asr_text>` et rejet des hallucinations CJK.
   - Segmentation sur les pauses + garde silence (`audio-segmenter.ts`), file à 1 requête en vol max avec numéro de génération (`live-dictation-session.ts`), gestion de zone d'écriture/curseur/sélection (`composer-dictation-zone.ts`) et commandes vocales françaises (`voice-commands.ts` : `point`, `virgule`, `à la ligne`, `nouvelle ligne`, `point d'interrogation`, `point d'exclamation`, `deux points`, `point virgule`, `nouveau paragraphe` sans casser les emplois normaux).
   - Hook `packages/app/src/hooks/use-live-dictation.ts` + intégration `packages/app/src/composer/input/input.tsx` sans recouvrement ni ouverture du clavier : micro rouge avec niveau sonore, fige immédiate sur toucher/sélection/frappe clavier/changement de conversation/arrière-plan/interruption/TTS Lire (`registerBeforeReadAloudListener` dans `read-aloud.ts`), finalisation avant envoi unique, repli Parakeet si déjà téléchargé et Blade injoignable.
+
+## Ce qui reste
+
+- Rapprochement : validation de Julien sur l'APK `paseo-rapprochement.apk`, puis fusion dans `main` ; déployer le daemon de la branche (redémarrage de :6767, accord de Julien) ; 9 erreurs de lint (règles upstream nouvelles sur notre ancien code, liste dans le rapport) ; points d'extension `homelab/` recommandés dans le rapport.
+
+## Pièges
+
+- Le jeton GitHub d'EVO n'a pas le droit `workflow` : une branche qui touche `.github/workflows/` (toute fusion upstream) se pousse par le Mac (`git push mac:Documents/GitHub/paseo <branche>` puis `ssh mac 'cd ~/Documents/GitHub/paseo && git push git@github.com:Zhairgling/paseo.git <branche>'`).
+- Pas de node_modules dans les worktrees d'EVO : le hook lefthook échoue ; commiter avec `LEFTHOOK=0` et vérifier (typecheck, lint, format, vitest) dans `~/Documents/GitHub/paseo-upstream` sur le Mac.
+- Upstream active les inline requires de Metro : un `import "…"` fait seulement pour son effet de bord ne s'exécute plus ; appeler explicitement depuis `index.ts` ou `_layout.tsx`.
+- Upstream interdit l'import du barrel `lucide-react-native` : une icône = `lucide-react-native/icons/<nom>` (lucide v1 : `trash`, `circle-alert`, `ellipsis`, `chart-column`).
+- Build APK d'une branche avec un `android/` régénéré (`expo prebuild --clean`) : recopier `android/app/debug.keystore` du dépôt principal du Mac pour garder la signature, et `npm rebuild react-native-enriched-markdown` après `npm ci` (grammaires tree-sitter).
 
 ## Comment tester
 
