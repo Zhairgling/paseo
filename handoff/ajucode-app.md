@@ -4,6 +4,7 @@ Session : « ajucode (reprise 54a367c1) », Claude. Lis aussi `CLAUDE.md` (règl
 
 ## Où on en est
 
+- 12/12 : serveur de lecture = **MacBook Pro** (`http://100.109.119.56:18994`, l'Air voyage et est hors ligne) ; après un échec de connexion le serveur est ignoré 60 s (`9ff053610`). APK construit (`~/lfm3-colab/apk/paseo-latest.apk`, empreinte 6a5e41cc…) mais **pas encore installé** : téléphone et tablette hors du Wi-Fi maison (adb LAN impossible). Les APK installés visent encore l'Air.
 - 07/12 18:46 : **« Lire » sur le pool Pocket du MacBook Air (`7b499e676`), installé sur la tablette (`HEY3_W00`) uniquement** :
   - `OnDeviceSpeechEngine.kt` (`speak`) envoie `POST http://100.94.219.79:18994/tts` avec `{"text","voice":"iris","priority":"lecture"}` (ne prend pas la place d'Iris dans le pool ; `"voice":"iris"` résout côté serveur vers `--voice iris_voice.safetensors`), PCM s16le 24 kHz mono en flux, connexion max 1,5 s, lecture immédiate dès les premiers octets, vitesse via `AudioTrack.playbackParams` (`ttsSpeed`), 1 requête HTTP à la fois par appareil.
   - Annulation immédiate à l'arrêt, au changement de lecture ou au lancement de la dictée (`stopReadAloud()` dans `use-live-dictation.ts` et `use-dictation.ts`) : fermeture de `activeAirInput` + `conn.disconnect()` (ce qui coupe la synthèse côté serveur), vérifié via `speech.stop` (m2 coupé en plein flux, m3/m4 jamais lancés).
