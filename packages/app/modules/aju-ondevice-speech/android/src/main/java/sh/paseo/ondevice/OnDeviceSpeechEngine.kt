@@ -521,7 +521,8 @@ internal class OnDeviceSpeechEngine(
         val cleanVoice = voice.lowercase().trim().ifEmpty { "iris" }
         val airUrl = tuningString("air_url", DEFAULT_AIR_TTS_URL).trimEnd('/')
         val airConnectTimeoutMs = tuning("air_timeout_ms", DEFAULT_AIR_CONNECT_TIMEOUT_MS)
-        val tryAir = usePocket && cleanVoice == "iris" && airUrl.isNotEmpty() && airUrl != "off"
+        val tryAir = usePocket && cleanVoice == "iris" && airUrl.isNotEmpty() && airUrl != "off" &&
+          SystemClock.elapsedRealtime() >= serverDownUntil
 
         val localTtsInitial = if (!tryAir) {
           if (usePocket) ensurePocketLoaded() else ensureSupertonicLoaded()
@@ -597,6 +598,7 @@ internal class OnDeviceSpeechEngine(
                 } catch (err: Throwable) {
                   if (myGen != ttsGenerationId.get()) break
                   useAir = false
+                  if (!chunkAudioSent) serverDownUntil = SystemClock.elapsedRealtime() + SERVER_DOWN_BACKOFF_MS
                   logTiming(
                     "repli_local morceau=${index + 1}/${chunks.size} " +
                       "audio_deja_envoye=$chunkAudioSent raison=${err.javaClass.simpleName}",
@@ -1024,7 +1026,12 @@ internal class OnDeviceSpeechEngine(
   }
 
   companion object {
-    private const val DEFAULT_AIR_TTS_URL = "http://100.94.219.79:18994"
+    // Iris's voice server: the MacBook Pro, always at home (the Air travels and is often offline).
+    private const val DEFAULT_AIR_TTS_URL = "http://100.109.119.56:18994"
+    private const val SERVER_DOWN_BACKOFF_MS = 60_000L
+
+    /** After a failed connection, skip the server for a minute so each read does not wait for it. */
+    @Volatile private var serverDownUntil = 0L
     private const val DEFAULT_AIR_CONNECT_TIMEOUT_MS = 1500
     private const val AIR_READ_TIMEOUT_MS = 15_000
   }
