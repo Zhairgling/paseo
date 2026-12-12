@@ -10,7 +10,11 @@ import {
 } from "@/runtime/host-runtime";
 import { useSessionStore } from "@/stores/session-store";
 import type { Theme } from "@/styles/theme";
-import { RefreshCw, RotateCw, Settings, Terminal, X } from "lucide-react-native";
+import RefreshCw from "lucide-react-native/icons/refresh-cw";
+import RotateCw from "lucide-react-native/icons/rotate-cw";
+import Settings from "lucide-react-native/icons/settings";
+import Terminal from "lucide-react-native/icons/terminal";
+import X from "lucide-react-native/icons/x";
 import {
   memo,
   useCallback,

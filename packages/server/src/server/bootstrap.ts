@@ -31,6 +31,7 @@ import {
 } from "./host-machine-kind.js";
 import { getHostName } from "./host-name.js";
 import { applyWindowsNoDefaultCurrentDirectoryInExePath } from "./paseo-env.js";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";

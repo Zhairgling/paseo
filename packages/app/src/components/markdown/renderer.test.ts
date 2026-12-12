@@ -1588,7 +1588,7 @@ describe("session references in markdown", () => {
 
   it("does not recognize paseo deep links in external markdown", () => {
     const { linkRecognition } = prepareMarkdownSource("paseo://h/srv_1/agent/1a8385c", undefined, {
-      external: true,
+      destinations: "https",
     });
     expect("paseo://h/srv_1/agent/1a8385c".match(linkRecognition.text)).toBeNull();
   });
@@ -1620,7 +1620,7 @@ describe("linked image references and chat image sizing", () => {
 
   it("skips linked image extraction in external markdown", () => {
     const prepared = prepareMarkdownSource("[Photo](https://example.com/photo.png)", undefined, {
-      external: true,
+      destinations: "https",
     });
     expect(prepared.linkedImages).toEqual([]);
   });

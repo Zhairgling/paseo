@@ -10,19 +10,11 @@ import { useAggregatedAgents } from "@/hooks/use-aggregated-agents";
 import { PluginSidebarItem } from "@/plugins/sidebar-items";
 import { canCreateWorktreeForProjectKind } from "@/projects/host-projects";
 import { selectHostFeature } from "@/runtime/host-features";
-import {
-  builtinSidebarNavLabelKey,
-  shownSidebarItems,
-  useSidebarArrangement,
-} from "@/sidebar-nav";
+import { builtinSidebarNavLabelKey, shownSidebarItems, useSidebarArrangement } from "@/sidebar-nav";
 import { useActiveWorkspaceSelection } from "@/stores/navigation-active-workspace-store";
 import { useSessionStore } from "@/stores/session-store";
 import { selectWorkspace } from "@/stores/session-store-hooks/selectors";
-import {
-  buildInboxRoute,
-  buildNewWorkspaceRoute,
-  buildTeamRoute,
-} from "@/utils/host-routes";
+import { buildInboxRoute, buildNewWorkspaceRoute, buildTeamRoute } from "@/utils/host-routes";
 
 interface SidebarNavRowProps {
   onBeforeNavigate?: () => void;

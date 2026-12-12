@@ -1,4 +1,4 @@
-import { X } from "lucide-react-native";
+import X from "lucide-react-native/icons/x";
 import { memo, useCallback, useMemo, type ReactElement } from "react";
 import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";

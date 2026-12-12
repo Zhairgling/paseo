@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { Cpu } from "lucide-react-native";
+import Cpu from "lucide-react-native/icons/cpu";
 import { memo, useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
 import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";

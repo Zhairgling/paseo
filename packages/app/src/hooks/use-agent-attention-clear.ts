@@ -6,6 +6,8 @@ import { getIsAppActivelyVisible } from "@/utils/app-visibility";
 import { isWeb } from "@/constants/platform";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { usePanelStore } from "@/stores/panel-store";
+import { useLeadingPresentation } from "@/shell-layout/provider";
+import { useIsCompactFormFactor } from "@/constants/layout";
 
 type AttentionReason = "finished" | "error" | "permission" | null | undefined;
 
@@ -38,11 +40,11 @@ export function useAgentAttentionClear({
   onError,
 }: UseAgentAttentionClearParams): AgentAttentionClearController {
   const [isAppVisible, setIsAppVisible] = useState<boolean>(() => getIsAppActivelyVisible());
-  const isObscuredByDrawer = usePanelStore(
-    (state) =>
-      state.mobilePanel.target !== "agent" &&
-      (state.layout.isCompact || state.layout.leftSidebar === "overlay"),
-  );
+  // A conversation hidden behind the mobile drawer or an overlay sidebar stays unread.
+  const leadingPresentation = useLeadingPresentation();
+  const isCompact = useIsCompactFormFactor();
+  const isAgentPanelHidden = usePanelStore((state) => state.mobilePanel.target !== "agent");
+  const isObscuredByDrawer = isAgentPanelHidden && (isCompact || leadingPresentation === "overlay");
   const clearAttention = useStableEvent(async (id: string) => {
     if (client) await client.clearAgentAttention(id);
   });

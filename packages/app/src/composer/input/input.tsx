@@ -727,7 +727,6 @@ interface ComposerTextSurfaceProps {
   editable: boolean;
   scrollEnabled: boolean;
   autoFocus: boolean;
-  submitBehavior?: EditingTextInputProps["submitBehavior"];
   onKeyPress: ((event: WebTextInputKeyPressEvent) => void) | undefined;
   submitBehavior?: EditingTextInputProps["submitBehavior"];
   returnKeyType?: EditingTextInputProps["returnKeyType"];

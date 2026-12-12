@@ -677,8 +677,9 @@ function ListPane({
   );
 
   const inlineStateFooter = useMemo(
-    () => (entries.length > 0 ? <PaneState pane={pane} actions={actions} /> : null),
-    [actions, entries.length, pane],
+    () =>
+      entries.length > 0 ? <PaneState pane={pane} serverId={serverId} actions={actions} /> : null,
+    [actions, entries.length, pane, serverId],
   );
 
   return (
@@ -695,7 +696,7 @@ function ListPane({
           listFooter={inlineStateFooter}
         />
       ) : (
-        <PaneState pane={pane} actions={actions} />
+        <PaneState pane={pane} serverId={serverId} actions={actions} />
       )}
     </View>
   );
@@ -854,9 +855,11 @@ export function CustomizeProviderButton({
 
 function PaneState({
   pane,
+  serverId,
   actions,
 }: {
   pane: ModelPickerPane<AgentProfilePickerRow>;
+  serverId: string | null;
   actions: ModelPickerActions;
 }) {
   const { onRetryProvider, isRetryingProvider } = actions;
@@ -864,6 +867,7 @@ function PaneState({
   if (pane.kind === "providerError") {
     return (
       <ProviderErrorEmptyState
+        serverId={serverId}
         providerId={pane.providerId}
         message={pane.message}
         onRetryProvider={onRetryProvider}

@@ -1,11 +1,12 @@
 import { router } from "expo-router";
-import { Columns2, MoreHorizontal } from "lucide-react-native";
+import Columns2 from "lucide-react-native/icons/columns-2";
+import MoreHorizontal from "lucide-react-native/icons/ellipsis";
 import { memo, useCallback, useMemo, useState, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useSessionActionsModal } from "@/components/sidebar/session-actions-modal";
-import { SidebarGroupToggleRow } from "@/components/sidebar/sidebar-group-toggle-row";
+import { SidebarShowMoreLink } from "@/components/sidebar/sidebar-group-link";
 import { SidebarSectionHeader } from "@/components/sidebar/sidebar-section-header";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { useIsCompactFormFactor } from "@/constants/layout";
@@ -231,24 +232,27 @@ export const SidebarRecentSessionsSection = memo(function SidebarRecentSessionsS
           collapsed={collapsed}
           onToggle={toggleCollapsed}
           testID="sidebar-recent-sessions-header"
-        >
-          {hasWorkers ? (
-            <PressHighlight
-              onPress={handleToggleHideWorkers}
-              style={styles.viewAllButton}
-              testID="sidebar-recent-sessions-toggle-workers"
-            >
-              <Text style={styles.viewAllText}>{hideWorkers ? "Tout" : "Chats"}</Text>
-            </PressHighlight>
-          ) : null}
-          <PressHighlight
-            onPress={handleOpenInbox}
-            style={styles.viewAllButton}
-            testID="sidebar-recent-sessions-view-all"
-          >
-            <Text style={styles.viewAllText}>{t("sidebar.recentSessions.viewAll")}</Text>
-          </PressHighlight>
-        </SidebarSectionHeader>
+          actions={
+            <>
+              {hasWorkers ? (
+                <PressHighlight
+                  onPress={handleToggleHideWorkers}
+                  style={styles.viewAllButton}
+                  testID="sidebar-recent-sessions-toggle-workers"
+                >
+                  <Text style={styles.viewAllText}>{hideWorkers ? "Tout" : "Chats"}</Text>
+                </PressHighlight>
+              ) : null}
+              <PressHighlight
+                onPress={handleOpenInbox}
+                style={styles.viewAllButton}
+                testID="sidebar-recent-sessions-view-all"
+              >
+                <Text style={styles.viewAllText}>{t("sidebar.recentSessions.viewAll")}</Text>
+              </PressHighlight>
+            </>
+          }
+        />
 
         {collapsed ? null : (
           <View style={styles.list}>
@@ -263,8 +267,11 @@ export const SidebarRecentSessionsSection = memo(function SidebarRecentSessionsS
               />
             ))}
             {canToggleMore ? (
-              <SidebarGroupToggleRow
+              <SidebarShowMoreLink
                 expanded={expanded}
+                hiddenCount={
+                  Math.min(displayUnpinned.length, EXPANDED_MAX_VISIBLE_COUNT) - baseLimit
+                }
                 onPress={handleToggleExpanded}
                 testID="sidebar-recent-sessions-show-more"
               />

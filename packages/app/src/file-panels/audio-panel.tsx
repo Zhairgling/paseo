@@ -1,6 +1,9 @@
-import { useFileUrl, type PluginFilePanelProps } from "@getpaseo/plugin/client";
+import { useFileUrl } from "@getpaseo/plugin/client";
+import type { BuiltinFilePanelProps } from "./panels";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
-import { Pause, Play, RotateCcw } from "lucide-react-native";
+import Pause from "lucide-react-native/icons/pause";
+import Play from "lucide-react-native/icons/play";
+import RotateCcw from "lucide-react-native/icons/rotate-ccw";
 import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -9,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { FilePanelLoading } from "./loading";
 
 /** Audio: plays the file as soon as it opens, so tapping a link to it is enough to hear it. */
-export function AudioFilePanel({ file }: PluginFilePanelProps) {
+export function AudioFilePanel({ file }: BuiltinFilePanelProps) {
   const url = useFileUrl(file);
   if (url.status === "loading") return <FilePanelLoading />;
   if (url.status === "error") {

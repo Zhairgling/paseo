@@ -12,10 +12,14 @@ import {
 } from "@/stores/ondevice-speech-store";
 import { useOnDeviceLlmStore } from "@/stores/ondevice-llm-store";
 import { ONDEVICE_LLM_CATALOG } from "@/composer/reprompt";
-import { settingsStyles } from "@/styles/settings";
 import type { Theme } from "@/styles/theme";
 import { stopReadAloud, toggleReadAloud, useReadAloud } from "@/utils/read-aloud";
-import { Check, Download, Square, Trash2, Volume2, X } from "lucide-react-native";
+import Check from "lucide-react-native/icons/check";
+import Download from "lucide-react-native/icons/download";
+import Square from "lucide-react-native/icons/square";
+import Trash2 from "lucide-react-native/icons/trash";
+import Volume2 from "lucide-react-native/icons/volume-2";
+import X from "lucide-react-native/icons/x";
 import { EditingTextInput } from "@/components/ui/text-input";
 import { Fragment, useCallback, useEffect } from "react";
 import { Platform, View } from "react-native";
@@ -148,8 +152,8 @@ function GenericModelDownloadCard({
     <View style={styles.modelCard}>
       <View style={styles.modelHeader}>
         <View style={styles.modelTextWrap}>
-          <Text style={settingsStyles.rowTitle}>{title}</Text>
-          <Text style={settingsStyles.rowHint}>{subtitle}</Text>
+          <Text style={styles.rowTitle}>{title}</Text>
+          <Text style={styles.rowHint}>{subtitle}</Text>
         </View>
         {isReady ? (
           <View style={styles.readyBadge}>
@@ -167,7 +171,7 @@ function GenericModelDownloadCard({
             <View style={[styles.progressBarFill, { width: `${Math.max(4, pct)}%` }]} />
           </View>
           <View style={styles.progressRow}>
-            <Text style={settingsStyles.rowHint}>
+            <Text style={styles.rowHint}>
               {progress?.message ?? "Téléchargement…"} ({pct}%)
             </Text>
             <Button size="sm" variant="ghost" leftIcon={X} onPress={onCancel}>
@@ -312,8 +316,8 @@ function PocketVoiceSelector({
 }) {
   return (
     <View style={styles.sectionBlock}>
-      <Text style={settingsStyles.rowTitle}>Voix Pocket TTS (Iris · Julien · Vald)</Text>
-      <Text style={settingsStyles.rowHint}>
+      <Text style={styles.rowTitle}>Voix Pocket TTS (Iris · Julien · Vald)</Text>
+      <Text style={styles.rowHint}>
         Tes 3 voix de référence issues d’Iris sont intégrées dans l’application.
       </Text>
       <View style={styles.pillsRow}>
@@ -344,7 +348,7 @@ function SupertonicVoiceSelector({
 }) {
   return (
     <View style={styles.sectionBlock}>
-      <Text style={settingsStyles.rowTitle}>Voix & Langue Supertonic 3</Text>
+      <Text style={styles.rowTitle}>Voix & Langue Supertonic 3</Text>
       <View style={styles.pillsRow}>
         {SUPERTONIC_LANGS.map((l) => (
           <OptionPill
@@ -417,8 +421,8 @@ export function OnDeviceVoiceSection() {
     return (
       <SettingsSection title="IA Vocale 100 % On-Device">
         <SettingsCard>
-          <View style={settingsStyles.row}>
-            <Text style={settingsStyles.rowHint}>
+          <View style={styles.row}>
+            <Text style={styles.rowHint}>
               Les modèles ONNX embarqués (Parakeet v3, Pocket TTS FR, Supertonic 3) sont disponibles
               uniquement sur Android.
             </Text>
@@ -433,8 +437,8 @@ export function OnDeviceVoiceSection() {
       <SettingsSection title="Dictée vocale">
         <SettingsCard>
           <View style={styles.sectionBlock}>
-            <Text style={settingsStyles.rowTitle}>Mots à reconnaître</Text>
-            <Text style={settingsStyles.rowHint}>
+            <Text style={styles.rowTitle}>Mots à reconnaître</Text>
+            <Text style={styles.rowHint}>
               Noms propres et termes techniques envoyés en contexte à la dictée (séparés par des
               virgules).
             </Text>
@@ -478,8 +482,8 @@ export function OnDeviceVoiceSection() {
       <SettingsSection title="Synthèse vocale on-device (TTS)">
         <SettingsCard>
           <View style={styles.sectionBlock}>
-            <Text style={settingsStyles.rowTitle}>Moteur de lecture des réponses</Text>
-            <Text style={settingsStyles.rowHint}>
+            <Text style={styles.rowTitle}>Moteur de lecture des réponses</Text>
+            <Text style={styles.rowHint}>
               {activeTts
                 ? `Actif : ${activeTts.engine === "pocket-fr" ? "Pocket TTS FR" : "Supertonic 3"} (${activeTts.voice})`
                 : "Aucun modèle ONNX installé — repli temporaire sur la voix Android"}
@@ -575,7 +579,7 @@ export function OnDeviceVoiceSection() {
           </SettingsRow>
           <View style={styles.cardDivider} />
           <View style={styles.sectionBlock}>
-            <Text style={settingsStyles.rowTitle}>Action au tap court sur ✨</Text>
+            <Text style={styles.rowTitle}>Action au tap court sur ✨</Text>
             <View style={styles.pillsRow}>
               {REPROMPT_MODE_OPTIONS.map((opt) => (
                 <OptionPill
@@ -590,8 +594,8 @@ export function OnDeviceVoiceSection() {
           </View>
           <View style={styles.cardDivider} />
           <View style={styles.sectionBlock}>
-            <Text style={settingsStyles.rowTitle}>Modèle local (Qwen3 LiteRT-LM)</Text>
-            <Text style={settingsStyles.rowHint}>
+            <Text style={styles.rowTitle}>Modèle local (Qwen3 LiteRT-LM)</Text>
+            <Text style={styles.rowHint}>
               {llmState.statuses[llmState.selectedModel]?.ready
                 ? "Prêt sur GPU/CPU local — zéro serveur"
                 : "Téléchargement automatique au 1er appui sur ✨ ou ci-dessous"}
@@ -626,6 +630,22 @@ export function OnDeviceVoiceSection() {
 }
 
 const styles = StyleSheet.create((theme) => ({
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: theme.spacing[4],
+    paddingHorizontal: theme.spacing[4],
+  },
+  rowTitle: {
+    color: theme.colors.foreground,
+    fontSize: theme.fontSize.base,
+  },
+  rowHint: {
+    color: theme.colors.foregroundMuted,
+    fontSize: theme.fontSize.sm,
+    marginTop: theme.spacing[1],
+  },
   container: {
     gap: theme.spacing[2],
   },

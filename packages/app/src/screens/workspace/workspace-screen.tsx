@@ -45,7 +45,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, type Href } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { useTranslation } from "react-i18next";
-import { StyleSheet } from "react-native-unistyles";
+import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import invariant from "tiny-invariant";
 import { SidebarMenuToggle } from "@/components/headers/sidebar-menu-toggle";
 import { ScreenHeader } from "@/components/headers/screen-header";
@@ -231,7 +231,10 @@ import {
 import { RenderProfile } from "@/utils/render-profiler";
 import { useWorkspaceCheckoutStatus } from "@/screens/workspace/use-workspace-checkout-status";
 import { useWorkspacePullRequestDiscovery } from "@/panels/pull-request";
-import { ArrowLeft, Ellipsis } from "lucide-react-native";
+import ArrowLeft from "lucide-react-native/icons/arrow-left";
+import Ellipsis from "lucide-react-native/icons/ellipsis";
+import type { Theme } from "@/styles/theme";
+import { WorkspaceActions } from "@/git/workspace-actions";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { useSessionActionsModal } from "@/components/sidebar/session-actions-modal";
 import { NativeSplitSessionPane } from "@/screens/workspace/native-split-pane";
@@ -1699,7 +1702,6 @@ function WorkspaceScreenContent({
   const splitWorkspacePane = useWorkspaceLayoutStore((state) => state.splitPane);
   const splitWorkspacePaneEmpty = useWorkspaceLayoutStore((state) => state.splitPaneEmpty);
   const moveWorkspaceTabToPane = useWorkspaceLayoutStore((state) => state.moveTabToPane);
-  const closeWorkspacePane = useWorkspaceLayoutStore((state) => state.closePane);
   const isExplorerFullscreen = useExplorerFullscreenStore((state) => state.isFullscreen);
   const exitExplorerFullscreen = useExplorerFullscreenStore((state) => state.exitFullscreen);
   const handleToggleExplorerSidebar = useCallback(() => {

@@ -1,4 +1,7 @@
-import { BarChart3, RefreshCw, Trash2, Volume2 } from "lucide-react-native";
+import BarChart3 from "lucide-react-native/icons/chart-column";
+import RefreshCw from "lucide-react-native/icons/refresh-cw";
+import Trash2 from "lucide-react-native/icons/trash";
+import Volume2 from "lucide-react-native/icons/volume-2";
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactElement } from "react";
 import { Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";

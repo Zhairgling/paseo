@@ -1,6 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
-import { Archive, Columns2, Copy, Link2, OctagonX, Pencil, Pin, Tag } from "lucide-react-native";
+import Archive from "lucide-react-native/icons/archive";
+import Columns2 from "lucide-react-native/icons/columns-2";
+import Copy from "lucide-react-native/icons/copy";
+import Link2 from "lucide-react-native/icons/link-2";
+import OctagonX from "lucide-react-native/icons/octagon-x";
+import Pencil from "lucide-react-native/icons/pencil";
+import Pin from "lucide-react-native/icons/pin";
+import Tag from "lucide-react-native/icons/tag";
 import { memo, useCallback, useMemo, useState, type ReactElement } from "react";
 import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";

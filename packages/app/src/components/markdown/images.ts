@@ -83,7 +83,12 @@ export function useMarkdownSource(
     [isEphemeral, occurrenceKey],
   );
   const itemTimestampMs = context.itemTimestampMs ?? occurrenceContext.itemTimestampMs;
-  const { commandNames, forgeReferencePattern, knownSessionTokensKey, destinations = "host" } = links;
+  const {
+    commandNames,
+    forgeReferencePattern,
+    knownSessionTokensKey,
+    destinations = "host",
+  } = links;
   const knownSessionTokens = useMemo(
     () =>
       knownSessionTokensKey ? knownSessionTokensKey.split("\u0000").filter(Boolean) : undefined,

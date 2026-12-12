@@ -60,9 +60,8 @@ function SidebarMenuToggleButton({
   dataSet?: Record<string, string>;
 }) {
   const { t } = useTranslation();
-  const leftSidebarPresentation = usePanelStore((state) => state.layout.leftSidebar);
-  const usesOverlayToggle =
-    isMobile || leftSidebarPresentation === "overlay" || leftSidebarPresentation === "suspended";
+  const leftSidebarPresentation = useLeadingPresentation();
+  const usesOverlayToggle = isMobile || leftSidebarPresentation === "overlay";
   const isOpen = usePanelStore((state) =>
     selectIsAgentListOpen(state, { isCompact: usesOverlayToggle }),
   );

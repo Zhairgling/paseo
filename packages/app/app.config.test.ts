@@ -338,7 +338,8 @@ describe("app icons", () => {
 
       const resDir = join(root, "android/app/src/main/res");
       const colorsXml = readFileSync(join(resDir, "values/colors.xml"), "utf8");
-      expect(colorsXml).toContain('<color name="iconBackground">#000000</color>');
+      // AjuCode keeps its Atelier icon background.
+      expect(colorsXml).toContain('<color name="iconBackground">#14110E</color>');
 
       for (const file of ["ic_launcher.xml", "ic_launcher_round.xml"]) {
         const xml = readFileSync(join(resDir, "mipmap-anydpi-v26", file), "utf8");

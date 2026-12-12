@@ -1,6 +1,8 @@
 import { router } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
-import { Archive, Plus, RefreshCw } from "lucide-react-native";
+import Archive from "lucide-react-native/icons/archive";
+import Plus from "lucide-react-native/icons/plus";
+import RefreshCw from "lucide-react-native/icons/refresh-cw";
 import { memo, useCallback, useMemo, useState, type ReactElement } from "react";
 import { FlatList, ScrollView, Text, View, type ListRenderItemInfo } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";

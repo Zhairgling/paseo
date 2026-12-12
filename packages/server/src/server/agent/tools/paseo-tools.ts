@@ -2818,21 +2818,12 @@ function createToolCatalog(
     },
   );
 
-  builtinNames.add("pin_session");
-  if (
-    (scope !== "agent" || toolsConfig.enabled) &&
-    toolsConfig.groups.orchestration &&
-    (!options.allowedPermissions || options.allowedPermissions.has("workspace.write")) &&
-    isPaseoToolEnabled(options.paseoToolPolicy, "pin_session")
-  ) {
-    tools.set("pin_session", {
-      name: "pin_session",
+  registerTool(
+    "pin_session",
+    {
       title: "Pin or unpin session",
       description:
         "Pin or unpin an agent session in the shared sidebar list across Magic V6, Honor Pad 10, and Web UI.",
-      group: "orchestration",
-      scope: "both",
-      permission: "workspace.write",
       inputSchema: {
         agentId: z.string().trim().min(1),
         pinned: z
@@ -2852,29 +2843,29 @@ function createToolCatalog(
         pinned: z.boolean(),
         pinnedKeys: z.array(z.string()),
       },
-      handler: async ({ agentId, pinned, serverId }) => {
-        if (!options.paseoHome) {
-          throw new Error("paseoHome is required to pin sessions");
-        }
-        const resolvedServerId =
-          serverId ?? getOrCreateServerId(options.paseoHome, { logger: childLogger });
-        const result = await mutatePinnedSession(options.paseoHome, {
-          serverId: resolvedServerId,
-          agentId,
-          action: pinned === false ? "unpin" : "pin",
-        });
-        return {
-          content: [],
-          structuredContent: ensureValidJson({
-            success: true,
-            key: result.key,
-            pinned: result.pinned,
-            pinnedKeys: result.pinnedKeys,
-          }),
-        };
-      },
-    });
-  }
+    },
+    async ({ agentId, pinned, serverId }) => {
+      if (!options.paseoHome) {
+        throw new Error("paseoHome is required to pin sessions");
+      }
+      const resolvedServerId =
+        serverId ?? getOrCreateServerId(options.paseoHome, { logger: childLogger });
+      const result = await mutatePinnedSession(options.paseoHome, {
+        serverId: resolvedServerId,
+        agentId,
+        action: pinned === false ? "unpin" : "pin",
+      });
+      return {
+        content: [],
+        structuredContent: ensureValidJson({
+          success: true,
+          key: result.key,
+          pinned: result.pinned,
+          pinnedKeys: result.pinnedKeys,
+        }),
+      };
+    },
+  );
 
   registerTool(
     "rename_workspace",

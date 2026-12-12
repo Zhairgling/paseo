@@ -30,6 +30,7 @@ import {
   View,
   Text,
   Platform,
+  Pressable,
   StyleSheet as RNStyleSheet,
   type LayoutChangeEvent,
   type PressableStateCallbackType,

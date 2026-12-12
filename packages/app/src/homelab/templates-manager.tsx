@@ -1,8 +1,12 @@
-import { Copy, Plus, Rocket, Save, Trash2 } from "lucide-react-native";
+import Copy from "lucide-react-native/icons/copy";
+import Plus from "lucide-react-native/icons/plus";
+import Rocket from "lucide-react-native/icons/rocket";
+import Save from "lucide-react-native/icons/save";
+import Trash2 from "lucide-react-native/icons/trash";
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
 import { Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
-import { AdaptiveTextInput } from "@/components/adaptive-text-input";
+import { EditingTextInput as AdaptiveTextInput } from "@/components/ui/text-input";
 import { Button } from "@/components/ui/button";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import {

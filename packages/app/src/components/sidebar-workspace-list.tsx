@@ -2228,9 +2228,6 @@ function ProjectModeList({
   const togglePinnedCollapsed = useSidebarCollapsedSectionsStore(
     (state) => state.togglePinnedCollapsed,
   );
-  const workspacesCollapsed = useSidebarCollapsedSectionsStore(
-    (state) => state.collapsedWorkspaces,
-  );
 
   const manualSort = useSidebarViewStore((state) => state.workspaceSort === "manual");
   const getWorkspaceOrder = useSidebarOrderStore((state) => state.getWorkspaceOrder);
@@ -2640,6 +2637,10 @@ function ProjectModeList({
   ) : (
     <SidebarSectionBody first={workspacesFirstItem}>{workspacesBody}</SidebarSectionBody>
   );
+  let visibleWorkspacesBody: ReactNode = null;
+  if (showWorkspaces) {
+    visibleWorkspacesBody = showWorkspacesHeader ? workspacesSectionBody : workspacesBody;
+  }
   const content = (
     <>
       {showWorkspaces && pinnedChats.length > 0 ? (
@@ -2691,7 +2692,7 @@ function ProjectModeList({
       {showWorkspaces && showWorkspacesHeader ? (
         <WorkspacesSectionHeader ruled={pinnedChats.length > 0} peek={workspacesPeek !== null} />
       ) : null}
-      {showWorkspaces ? (showWorkspacesHeader ? workspacesSectionBody : workspacesBody) : null}
+      {visibleWorkspacesBody}
     </>
   );
 

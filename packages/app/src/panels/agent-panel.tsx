@@ -1154,7 +1154,6 @@ function ChatAgentContent({
     serverId,
     draft,
     agentId,
-    serverId,
     provider: agentState.provider,
     cwd: agentState.cwd,
     viewState,

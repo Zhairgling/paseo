@@ -1,10 +1,10 @@
 import { router } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
-import { RefreshCw } from "lucide-react-native";
+import RefreshCw from "lucide-react-native/icons/refresh-cw";
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { AdaptiveTextInput } from "@/components/adaptive-text-input";
+import { EditingTextInput as AdaptiveTextInput } from "@/components/ui/text-input";
 import { MenuHeader } from "@/components/headers/menu-header";
 import { Button } from "@/components/ui/button";
 import { PressHighlight } from "@/components/ui/press-highlight";

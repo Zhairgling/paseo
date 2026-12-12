@@ -420,7 +420,6 @@ export function buildInboxRoute() {
   return "/inbox" as const;
 }
 
-
 interface NewWorkspaceRouteOptions {
   serverId?: string;
   sourceDirectory?: string;

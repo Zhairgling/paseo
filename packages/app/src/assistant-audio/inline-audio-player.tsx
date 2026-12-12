@@ -1,6 +1,8 @@
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
-import { AlertCircle, Pause, Play } from "lucide-react-native";
+import AlertCircle from "lucide-react-native/icons/circle-alert";
+import Pause from "lucide-react-native/icons/pause";
+import Play from "lucide-react-native/icons/play";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";

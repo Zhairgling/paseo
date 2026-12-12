@@ -324,6 +324,7 @@ export function MobileModelPageView({
             selectedIndex={projection.selectedIndex}
             renderItem={renderItem}
             fill
+            serverId={serverId}
             onRetryProvider={actions.onRetryProvider}
             isRetryingProvider={actions.isRetryingProvider}
           />
@@ -487,6 +488,7 @@ function AccordionSectionCard({
           selectedIndex={selectedIndex}
           renderItem={renderItem}
           fill={false}
+          serverId={serverId}
           onRetryProvider={actions.onRetryProvider}
           isRetryingProvider={actions.isRetryingProvider}
         />
@@ -715,6 +717,7 @@ function SectionBody({
   selectedIndex,
   renderItem,
   fill,
+  serverId,
   onRetryProvider,
   isRetryingProvider,
 }: {
@@ -723,6 +726,7 @@ function SectionBody({
   renderItem: ModelItemRenderer;
   /** A lone provider's list fills the page; an open section keeps its fixed height. */
   fill: boolean;
+  serverId: string | null;
   onRetryProvider: ModelPickerActions["onRetryProvider"];
   isRetryingProvider: boolean;
 }) {
@@ -738,6 +742,7 @@ function SectionBody({
     return (
       <View style={[frameStyle, styles.centered]}>
         <ProviderErrorEmptyState
+          serverId={serverId}
           providerId={body.providerId}
           message={body.message}
           onRetryProvider={onRetryProvider}

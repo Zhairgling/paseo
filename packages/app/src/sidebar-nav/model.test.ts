@@ -320,6 +320,9 @@ describe("moveSidebarNavItem", () => {
       "search",
       kanbanKey,
       "schedules",
+      // Fork built-ins missing from the stored preferences are appended.
+      "inbox",
+      "team",
     ]);
   });
 

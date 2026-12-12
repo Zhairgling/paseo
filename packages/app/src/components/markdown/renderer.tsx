@@ -140,13 +140,15 @@ function pickMarkdownStyle({
   isCompactLayout: boolean;
 }) {
   if (!compact) {
-    if (chatImages) return isCompactLayout ? regularChatCompactLayoutStyle : regularChatWideLayoutStyle;
+    if (chatImages)
+      return isCompactLayout ? regularChatCompactLayoutStyle : regularChatWideLayoutStyle;
     return isCompactLayout ? regularCompactLayoutStyle : regularWideLayoutStyle;
   }
   if (muted) {
     return isCompactLayout ? compactMutedCompactLayoutStyle : compactMutedWideLayoutStyle;
   }
-  if (chatImages) return isCompactLayout ? compactChatCompactLayoutStyle : compactChatWideLayoutStyle;
+  if (chatImages)
+    return isCompactLayout ? compactChatCompactLayoutStyle : compactChatWideLayoutStyle;
   return isCompactLayout ? compactCompactLayoutStyle : compactWideLayoutStyle;
 }
 
