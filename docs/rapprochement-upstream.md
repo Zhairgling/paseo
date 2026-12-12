@@ -76,6 +76,8 @@ Upstream n'a **pas** de rail sur mobile : `chat-outline/rail.tsx` renvoyait `nul
 4. Messages : bouton Lire (appui court et long), lecteur audio sous une réponse, vignettes d'images et galerie balayable, liens de session.
 5. Démarrage à froid : notification permanente « ajucode connecté » présente, notifications des agents écran éteint.
 6. Vue partagée native et lecteur plein écran de l'explorateur.
+7. Après déploiement du daemon de la branche : une session Antigravity lancée depuis l'app reçoit bien le MCP `paseo` (upstream ajoute un en-tête `Authorization: Bearer` que notre pont HTTP→stdio doit transmettre) et `pin_session` fonctionne.
+8. Accès à `/inbox` et `/team` depuis le tiroir mobile : en mise en page compacte, seul le bouton Inbox de l'en-tête y mène.
 
 ## Tableau par fichier
 
