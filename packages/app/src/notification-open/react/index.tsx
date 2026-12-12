@@ -10,6 +10,7 @@ import {
 import { useSidebarViewStore } from "@/stores/sidebar-view-store";
 import { usePanelStore } from "@/stores/panel-store";
 import { navigateToAgent } from "@/utils/navigate-to-agent";
+import { clearSettingsSidebarVisit } from "@/navigation/settings-presentation/session";
 import { createNotificationOpenRouter } from "../model";
 import { createNotificationOpenSource } from "../source";
 
@@ -18,6 +19,7 @@ const waiters = new Set<() => void>();
 
 function navigateFromNotification(route: string): void {
   if (!route.startsWith("/settings")) {
+    clearSettingsSidebarVisit();
     if (router.canDismiss()) {
       router.dismissAll();
     }
@@ -51,7 +53,12 @@ const notificationRouter = createNotificationOpenRouter({
           .some((host) => host.serverId === targetServerId),
       focusHost: (targetServerId) => useSidebarViewStore.getState().focusHost(targetServerId),
     }),
-  openRoute: (route) => router.navigate(route as Href),
+  openRoute: (route) => {
+    if (!route.startsWith("/settings")) {
+      clearSettingsSidebarVisit();
+    }
+    router.navigate(route as Href);
+  },
   whenReadyToNavigate: () =>
     ready
       ? Promise.resolve()

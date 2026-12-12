@@ -15,14 +15,17 @@ import {
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { StyleSheet } from "react-native-unistyles";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ChevronLeft, ChevronRight, X } from "lucide-react-native";
+import ChevronLeft from "lucide-react-native/icons/chevron-left";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import X from "lucide-react-native/icons/x";
 import { useTranslation } from "react-i18next";
 import type { AttachmentMetadata } from "@/attachments/types";
 import {
   type AttachmentPreviewUrl,
   useAttachmentPreviewUrl,
 } from "@/attachments/use-attachment-preview-url";
-import { isNative } from "@/constants/platform";
+import { useRetainedPanelActive } from "@/components/retained-panel";
+import { isNative, isWeb } from "@/constants/platform";
 import { SPACING } from "@/styles/theme";
 import { WindowChromeRootRegion } from "@/utils/desktop-window";
 import { ZoomableImage } from "@/components/zoomable-viewport/image";
@@ -41,7 +44,6 @@ interface AttachmentLightboxProps {
   onClose: () => void;
 }
 
-const ModalRoot = isNative ? GestureHandlerRootView : View;
 const LIGHTBOX_FIT = { padding: SPACING[4], maxWidth: 960, maxHeight: 640 };
 
 function clampIndex(index: number, count: number): number {
@@ -225,7 +227,16 @@ export function AttachmentLightbox({
   const [pageWidth, setPageWidth] = useState(windowWidth);
   const [isZoomed, setIsZoomed] = useState(false);
   const pagerRef = useRef<ScrollView>(null);
-  const modalLayer = useGlobalOverlayLayer("modal", items.length > 0);
+  const panelActive = useRetainedPanelActive();
+  const open = items.length > 0 && panelActive;
+  const modalLayer = useGlobalOverlayLayer("modal", open);
+
+  // The image belongs to the panel that opened it and closes for good when that panel leaves the
+  // screen. On web the Modal portals out of the hidden panel, and the hidden chat is frozen on the
+  // next commit, so the lightbox must also unmount in this inactive commit (see MenuSurface).
+  useEffect(() => {
+    if (items.length > 0 && !panelActive) onClose();
+  }, [items.length, onClose, panelActive]);
 
   useEffect(() => {
     const nextIndex = clampIndex(initialIndex, items.length);
@@ -289,9 +300,9 @@ export function AttachmentLightbox({
     () => (isGallery ? ["Escape", "ArrowLeft", "ArrowRight"] : ["Escape"]),
     [isGallery],
   );
-  const setOverlayScope = useOverlayRegistration({
+  const overlayHandle = useOverlayRegistration({
     keys: overlayKeys,
-    active: items.length > 0,
+    active: open,
     layer: modalLayer,
     onKeyDown: handleOverlayKeyDown,
   });
@@ -320,20 +331,26 @@ export function AttachmentLightbox({
     setIsZoomed(scale > 1.02);
   }, []);
 
-  if (items.length === 0) {
+  if (!open) {
     return null;
   }
 
   return (
     <Modal transparent animationType="fade" statusBarTranslucent visible onRequestClose={onClose}>
-      <ModalRoot style={styles.root}>
+      <View style={styles.root}>
         {/* The modal draws over the whole window: its insets are the window's, not the ones left
             where the image was opened (inside a sheet tab, the bottom one is already spent). */}
         <WindowSafeArea>
           <WindowChromeRootRegion corners="both">
-            <View ref={setOverlayScope} style={styles.root} onLayout={handlePagerLayout}>
+            <View
+              ref={overlayHandle.ref}
+              tabIndex={isWeb ? -1 : undefined}
+              style={styles.root}
+              onLayout={handlePagerLayout}
+            >
               <Pressable
                 testID="attachment-lightbox-backdrop"
+                tabIndex={isWeb ? -1 : undefined}
                 accessibilityRole="button"
                 accessibilityLabel={t("message.attachments.dismissImage")}
                 onPress={onClose}
@@ -368,7 +385,7 @@ export function AttachmentLightbox({
             </View>
           </WindowChromeRootRegion>
         </WindowSafeArea>
-      </ModalRoot>
+      </View>
     </Modal>
   );
 }

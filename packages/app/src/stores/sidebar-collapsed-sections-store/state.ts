@@ -6,6 +6,10 @@ export interface CollapsedProjectsState {
   collapsedPinned: boolean;
   collapsedRecentSessions: boolean;
   collapsedWorkspaces: boolean;
+  /** The phone sidebar's Plugins group. */
+  collapsedPlugins: boolean;
+  /** The Archived group starts closed, so what is remembered is that it was opened. */
+  expandedArchived: boolean;
 }
 
 export interface PersistedCollapsedProjects {
@@ -15,18 +19,23 @@ export interface PersistedCollapsedProjects {
   collapsedPinned?: boolean;
   collapsedRecentSessions?: boolean;
   collapsedWorkspaces?: boolean;
+  collapsedPlugins?: boolean;
+  expandedArchived?: boolean;
 }
 
-export const PersistedCollapsedProjectsSchema: z.ZodType<PersistedCollapsedProjects> =
-  z.strictObject({
-    collapsedProjectKeys: z.array(z.string()).optional(),
-    collapsedWorkspaceGroupKeys: z.array(z.string()).optional(),
-    // COMPAT(sidebarWorkspaceGroupCollapse): added in v0.4.0, remove after 2027-02-14.
-    collapsedStatusGroupKeys: z.array(z.string()).optional(),
-    collapsedPinned: z.boolean().optional(),
-    collapsedRecentSessions: z.boolean().optional(),
-    collapsedWorkspaces: z.boolean().optional(),
-  });
+// Not strict: a newer build saves sections this one does not know, and a strict schema would
+// throw away every folded project with them when someone goes back a version.
+export const PersistedCollapsedProjectsSchema: z.ZodType<PersistedCollapsedProjects> = z.object({
+  collapsedProjectKeys: z.array(z.string()).optional(),
+  collapsedWorkspaceGroupKeys: z.array(z.string()).optional(),
+  // COMPAT(sidebarWorkspaceGroupCollapse): added in v0.4.0, remove after 2027-02-14.
+  collapsedStatusGroupKeys: z.array(z.string()).optional(),
+  collapsedPinned: z.boolean().optional(),
+  collapsedRecentSessions: z.boolean().optional(),
+  collapsedWorkspaces: z.boolean().optional(),
+  collapsedPlugins: z.boolean().optional(),
+  expandedArchived: z.boolean().optional(),
+});
 
 export function togglePinnedCollapsed(state: CollapsedProjectsState): CollapsedProjectsState {
   return { ...state, collapsedPinned: !state.collapsedPinned };
@@ -40,6 +49,14 @@ export function toggleRecentSessionsCollapsed(
 
 export function toggleWorkspacesCollapsed(state: CollapsedProjectsState): CollapsedProjectsState {
   return { ...state, collapsedWorkspaces: !state.collapsedWorkspaces };
+}
+
+export function togglePluginsCollapsed(state: CollapsedProjectsState): CollapsedProjectsState {
+  return { ...state, collapsedPlugins: !state.collapsedPlugins };
+}
+
+export function toggleArchivedExpanded(state: CollapsedProjectsState): CollapsedProjectsState {
+  return { ...state, expandedArchived: !state.expandedArchived };
 }
 
 export function toggleProjectCollapsed(
@@ -88,6 +105,8 @@ export function serializeCollapsedProjects(state: CollapsedProjectsState): {
   collapsedPinned: boolean;
   collapsedRecentSessions: boolean;
   collapsedWorkspaces: boolean;
+  collapsedPlugins: boolean;
+  expandedArchived: boolean;
 } {
   return {
     collapsedProjectKeys: Array.from(state.collapsedProjectKeys),
@@ -95,6 +114,8 @@ export function serializeCollapsedProjects(state: CollapsedProjectsState): {
     collapsedPinned: state.collapsedPinned,
     collapsedRecentSessions: state.collapsedRecentSessions,
     collapsedWorkspaces: state.collapsedWorkspaces,
+    collapsedPlugins: state.collapsedPlugins,
+    expandedArchived: state.expandedArchived,
   };
 }
 
@@ -118,12 +139,16 @@ export function mergePersistedCollapsedProjects<S extends CollapsedProjectsState
   const restoredPinned = persisted.collapsedPinned ?? current.collapsedPinned;
   const restoredRecent = persisted.collapsedRecentSessions ?? current.collapsedRecentSessions;
   const restoredWorkspaces = persisted.collapsedWorkspaces ?? current.collapsedWorkspaces;
+  const restoredPlugins = persisted.collapsedPlugins ?? current.collapsedPlugins;
+  const restoredArchived = persisted.expandedArchived ?? current.expandedArchived;
   if (
     areSetsEqual(current.collapsedProjectKeys, restoredProjects) &&
     areSetsEqual(current.collapsedWorkspaceGroupKeys, restoredWorkspaceGroups) &&
     current.collapsedPinned === restoredPinned &&
     current.collapsedRecentSessions === restoredRecent &&
-    current.collapsedWorkspaces === restoredWorkspaces
+    current.collapsedWorkspaces === restoredWorkspaces &&
+    current.collapsedPlugins === restoredPlugins &&
+    current.expandedArchived === restoredArchived
   ) {
     return current;
   }
@@ -134,6 +159,8 @@ export function mergePersistedCollapsedProjects<S extends CollapsedProjectsState
     collapsedPinned: restoredPinned,
     collapsedRecentSessions: restoredRecent,
     collapsedWorkspaces: restoredWorkspaces,
+    collapsedPlugins: restoredPlugins,
+    expandedArchived: restoredArchived,
   };
 }
 
