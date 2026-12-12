@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useSettings } from "@/hooks/use-settings";
 
 export interface ChatColumnRailSurfaceProps {
   serverId: string;
@@ -12,6 +13,12 @@ export interface ChatOutlineRailState {
   readonly inset: number;
 }
 
+// Native draws the outline as a touch strip over the transcript's right edge, so it is
+// enabled but reserves no gutter.
+const NATIVE_CHAT_OUTLINE_RAIL: ChatOutlineRailState = Object.freeze({
+  enabled: true,
+  inset: 0,
+});
 const DISABLED_CHAT_OUTLINE_RAIL: ChatOutlineRailState = Object.freeze({
   enabled: false,
   inset: 0,
@@ -26,14 +33,15 @@ const DISABLED_CHAT_OUTLINE_RAIL: ChatOutlineRailState = Object.freeze({
 export const CHAT_COLUMN_RAIL_DATASET: Record<string, string> | undefined = undefined;
 
 /**
- * Native pass-through: the chat outline is a wide-layout web affordance, so native
- * renders no wrapper view, registers no subscriptions, and reserves no outline inset.
+ * Native pass-through: native renders no wrapper view, registers no subscriptions, and
+ * reserves no outline inset (the touch rail overlays the transcript).
  */
 export function ChatColumnRailSurface({ children }: ChatColumnRailSurfaceProps) {
   return children;
 }
 
-/** Chat outline state for this pane (always disabled with 0 inset on native). */
+/** Chat outline state for this pane (enabled with 0 inset on native). */
 export function useChatOutlineRail(): ChatOutlineRailState {
-  return DISABLED_CHAT_OUTLINE_RAIL;
+  const chatOutlineEnabled = useSettings((settings) => settings.chatOutlineEnabled);
+  return chatOutlineEnabled ? NATIVE_CHAT_OUTLINE_RAIL : DISABLED_CHAT_OUTLINE_RAIL;
 }

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { AgentTimelinePromptIndexPayload } from "@getpaseo/client/internal/daemon-client";
-import { isWeb } from "@/constants/platform";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
+import { useSessionStore } from "@/stores/session-store";
 import { planTimelinePromptJump } from "@/timeline/timeline-sync-plan";
 import type { StreamItem } from "@/types/stream";
 import type { StreamViewportHandle } from "../strategy";
@@ -13,6 +13,7 @@ import {
   type ActivePromptSource,
   type ChatOutlinePrompt,
 } from "./model";
+import { promptsFromLoadedItems } from "./touch-rail";
 
 const NO_PROMPTS: ChatOutlinePrompt[] = [];
 const NO_STREAM_ITEMS: StreamItem[] = [];
@@ -84,7 +85,16 @@ export function useChatOutline({
   // A disabled outline (every native viewport) must not pay for the timeline per delta.
   const loadedTail = enabled ? tail : NO_STREAM_ITEMS;
   const loadedHead = enabled ? (head ?? NO_STREAM_ITEMS) : NO_STREAM_ITEMS;
-  const prompts = enabled ? (index?.prompts ?? NO_PROMPTS) : NO_PROMPTS;
+  // Until the daemon's index arrives (or on a host without it), the loaded transcript names the
+  // prompts it holds; jumps to them work without a fetch.
+  const loadedPrompts = useMemo(
+    () =>
+      enabled && index === null
+        ? promptsFromLoadedItems([...loadedTail, ...loadedHead], timelineEpoch)
+        : NO_PROMPTS,
+    [enabled, index, loadedHead, loadedTail, timelineEpoch],
+  );
+  const prompts = enabled ? (index?.prompts ?? loadedPrompts) : NO_PROMPTS;
 
   // The viewed timeline already owns live delivery and reconnect catch-up. Its complete
   // loaded items (including rows outside the mounted window) invalidate the prompt index.
@@ -95,12 +105,16 @@ export function useChatOutline({
   );
   const latestPromptSeq = Math.max(tailPromptSeq, latestPromptSeqIn(loadedHead, timelineEpoch));
 
+  const supportsPromptIndex = useSessionStore(
+    (state) => state.sessions[serverId]?.serverInfo?.features?.agentTimelinePromptIndex === true,
+  );
+
   useEffect(() => setIndex(null), [agentId, enabled, serverId, timelineEpoch]);
 
   // Only a timeline the daemon has served can be indexed. A draft's optimistic stream has no
   // epoch, and its id names no agent the daemon knows.
   useEffect(() => {
-    if (!isWeb || !enabled || timelineEpoch === null) {
+    if (!enabled || !supportsPromptIndex || timelineEpoch === null) {
       setIndex(null);
       return;
     }
@@ -127,7 +141,7 @@ export function useChatOutline({
     return () => {
       active = false;
     };
-  }, [agentId, enabled, serverId, timelineEpoch, latestPromptSeq]);
+  }, [agentId, enabled, serverId, supportsPromptIndex, timelineEpoch, latestPromptSeq]);
 
   // The transcript resolves display rows (including Markdown blocks and plugin cards) to
   // timeline positions. The outline uses the complete index, including unloaded prompts.

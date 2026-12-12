@@ -30,7 +30,7 @@ import { Button } from "@/components/ui/button";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import { useNativeSplashHold } from "@/native-splash";
 import { useTranslation } from "react-i18next";
-import type { StreamItem } from "@/types/stream";
+import { getStreamItemMessageId, type StreamItem } from "@/types/stream";
 import type { Theme } from "@/styles/theme";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { useIsMobilePanelActive } from "@/mobile-panels/provider";
@@ -495,8 +495,21 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     };
   }, [clearPendingUserScrollEnd, disposeHistoryStart, evaluateHistoryStart]);
 
+  // The outline rail jumps to a sent prompt. The jump is a user navigation: following stops so
+  // streamed output does not pull the list back to the end.
+  const scrollToMessage = useStableEvent((messageId: string) => {
+    const index = rows.findIndex((row) => getStreamItemMessageId(row) === messageId);
+    if (index < 0) {
+      return;
+    }
+    cancelDisclosureHold();
+    bottomAnchorController.detachByUser();
+    void listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0 });
+  });
+
   useEffect(() => {
     const handle: StreamViewportHandle = {
+      scrollToMessage,
       scrollToBottom: (reason = "jump-to-bottom") => {
         bottomAnchorController.requestLocalAnchor({
           agentId,
@@ -514,7 +527,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
         viewportRef.current = null;
       }
     };
-  }, [agentId, bottomAnchorController, holdRow, viewportRef]);
+  }, [agentId, bottomAnchorController, holdRow, scrollToMessage, viewportRef]);
 
   // The scroll-to-bottom button shows whenever following would not resume on its own. A detached
   // list resumes only from the end, so the button shows anywhere short of it. While following, the

@@ -14,7 +14,15 @@ const runtime = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock("@/constants/platform", () => ({ isWeb: true }));
+const hostFeatures = vi.hoisted(() => ({ agentTimelinePromptIndex: true }));
+
+vi.mock("@/stores/session-store", () => ({
+  useSessionStore: <T,>(
+    selector: (state: {
+      sessions: Record<string, { serverInfo: { features: typeof hostFeatures } }>;
+    }) => T,
+  ) => selector({ sessions: { "server-1": { serverInfo: { features: hostFeatures } } } }),
+}));
 vi.mock("@/runtime/host-runtime", () => ({
   getHostRuntimeStore: () => ({
     getClient: () => runtime,
@@ -32,6 +40,7 @@ function deferred<T>() {
 
 describe("useChatOutline", () => {
   beforeEach(() => {
+    hostFeatures.agentTimelinePromptIndex = true;
     runtime.listAgentTimelinePrompts.mockReset();
     runtime.fetchAgentTimeline.mockReset();
     runtime.subscribeAgentTimeline.mockClear();
@@ -403,5 +412,34 @@ describe("useChatOutline", () => {
     await waitFor(() => expect(result.current.prompts).toHaveLength(1));
     await act(async () => result.current.jumpToPrompt(2));
     expect(scrollToMessage).toHaveBeenCalledWith("live-prompt");
+  });
+  it("names the loaded prompts on a host without a prompt index", () => {
+    hostFeatures.agentTimelinePromptIndex = false;
+    const viewportRef = createRef<StreamViewportHandle>();
+    const { result } = renderHook(() =>
+      useChatOutline({
+        agentId: "agent-1",
+        serverId: "server-1",
+        timelineEpoch: "epoch-1",
+        tail: [
+          {
+            kind: "user_message",
+            id: "prompt-a",
+            text: "first prompt",
+            timestamp: new Date("2026-12-12T10:00:00.000Z"),
+            timelineCursor: { epoch: "epoch-1", seq: 3, anchorSeq: 3 },
+          },
+        ],
+        head: [],
+        enabled: true,
+        viewportRef,
+        onJumpError: vi.fn(),
+      }),
+    );
+
+    expect(runtime.listAgentTimelinePrompts).not.toHaveBeenCalled();
+    expect(result.current.prompts).toEqual([
+      { seq: 3, timestamp: "2026-12-12T10:00:00.000Z", preview: "first prompt" },
+    ]);
   });
 });
